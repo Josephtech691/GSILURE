@@ -102,6 +102,10 @@ export default function AdminDashboard() {
   const [filtreEmploye, setFiltreEmploye] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [caisseEmployeDetail, setCaisseEmployeDetail] = useState(null);
+  const [caisseHistorique, setCaisseHistorique] = useState([]);
+  const [caisseHistLoading, setCaisseHistLoading] = useState(false);
+  const ouvrirHistoriqueCaisse = async (emp) => { setCaisseEmployeDetail(emp); setCaisseHistLoading(true); try { const r = await api.get(`/caisse/historique?employe_id=${emp.employe_id}&limit=500`); setCaisseHistorique(r.data || []); } catch { setCaisseHistorique([]); } finally { setCaisseHistLoading(false); } };
   const [graphFiltre, setGraphFiltre] = useState('mois');
   const [graphDebut, setGraphDebut] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; });
   const [graphFin, setGraphFin] = useState(todayStr());
@@ -328,7 +332,7 @@ export default function AdminDashboard() {
       if (annule) return;
       const nombrePoints = graphComparaisonFiltre === 'semaine' ? 7 : graphComparaisonFiltre === 'mois' ? 31 : 12;
       const etiquettes = graphComparaisonFiltre === 'semaine'
-        ? ['Lun', 'Mar', 'Mer', 'Jeu', 'ven', 'Sam', 'Dim']
+        ? ['Ven', 'Sam', 'Dim', 'Lun', 'Mar', 'Mer', 'Jeu']
         : graphComparaisonFiltre === 'mois'
           ? Array.from({ length: 31 }, (_, i) => String(i + 1))
           : ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -731,7 +735,7 @@ export default function AdminDashboard() {
               <div key={emp.employe_id} className="flex items-center px-5 py-3 gap-4">
                 <Avatar user={{ nom:emp.employe_nom?.split(' ').slice(-1)[0]||'', prenom:emp.employe_nom?.split(' ')[0]||'' }} size="sm" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-700">{emp.employe_nom}</p>
+                  <button type="button" onClick={() => ouvrirHistoriqueCaisse(emp)} className="text-sm font-medium text-slate-700 hover:text-ocean-700 hover:underline text-left">{emp.employe_nom}</button>
                   <p className="text-xs text-slate-400">
                     {periodeActive ? `Théorique période : ${parseInt(emp.periode_theorique||0).toLocaleString('fr')} F` : `Théorique : ${parseInt(emp.total_valeur_theorique||0).toLocaleString('fr')} F`}
                     {(periodeActive ? parseFloat(emp.periode_verse_patron||0) : parseFloat(emp.total_verse_patron||0))>0 && <span className="ml-2 text-purple-500">· Versé -: {parseInt(periodeActive ? emp.periode_verse_patron : emp.total_verse_patron).toLocaleString('fr')} F</span>}
@@ -1062,5 +1066,7 @@ export default function AdminDashboard() {
 
       <Chat date={date} />
     </div>
+      {caisseEmployeDetail && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" onClick={() => setCaisseEmployeDetail(null)}><div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] overflow-hidden" onClick={e=>e.stopPropagation()}><div className="p-4 border-b flex items-center justify-between"><div><h2 className="font-bold">Mouvements de caisse</h2><p className="text-sm text-slate-500">{caisseEmployeDetail.employe_nom}</p></div><button className="text-xl" onClick={()=>setCaisseEmployeDetail(null)}>×</button></div><div className="overflow-y-auto max-h-[65vh]">{caisseHistLoading?<p className="p-6 text-center text-slate-400">Chargement…</p>:caisseHistorique.length===0?<p className="p-6 text-center text-slate-400">Aucun mouvement disponible.</p>:<table className="w-full text-sm"><thead className="sticky top-0 bg-slate-50"><tr><th className="text-left p-3">Date</th><th className="text-left p-3">Opération</th><th className="text-left p-3">Commentaire</th><th className="text-right p-3">Montant</th></tr></thead><tbody>{caisseHistorique.filter(x=>x.categorie!=='vente'&&x.categorie!=='Versement à la direction').map((m,i)=><tr className="border-t" key={m.reference||i}><td className="p-3">{m.date_operation?.slice(0,10)}</td><td className="p-3">{m.categorie}</td><td className="p-3">{m.commentaire||'—'}</td><td className={`p-3 text-right font-semibold ${m.sens==='entree'?'text-green-700':'text-red-700'}`}>{m.sens==='entree'?'+':'−'}{Number(m.montant||0).toLocaleString('fr')} F</td></tr>)}</tbody></table>}</div></div></div>}
+
   );
 }
