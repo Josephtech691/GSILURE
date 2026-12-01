@@ -25,7 +25,7 @@ npm run dev          # → http://localhost:4000
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
-### 3. Frontend
+## 3. Frontend
 ```bash
 cd frontend
 npm install
