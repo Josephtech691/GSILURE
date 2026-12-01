@@ -7,8 +7,8 @@ import Avatar from '../../components/ui/Avatar';
 import { useToast, ToastDisplay } from '../../components/ui/Toast';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
-function ModalEmploye({ employe, stats, graphique, onClose, onSauvegarder }) {
-  const [editForm, setEditForm] = useState({ nom: employe.nom, prenom: employe.prenom, telephone: employe.telephone || '', nouveau_mdp: '' });
+function ModalEmploye({ employe, stats, graphique, employes, onClose, onSauvegarder }) {
+  const [editForm, setEditForm] = useState({ nom: employe.nom, prenom: employe.prenom, telephone: employe.telephone || '', nouveau_mdp: '', rattache_a_id: employe.rattache_a_id || '' });
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('infos');
 
@@ -77,6 +77,19 @@ function ModalEmploye({ employe, stats, graphique, onClose, onSauvegarder }) {
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">Nouveau mot de passe (laisser vide pour ne pas changer)</label>
                 <input type="password" value={editForm.nouveau_mdp} onChange={e => setEditForm({...editForm, nouveau_mdp: e.target.value})} className="input" placeholder="6 caractères minimum" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Statut de caisse</label>
+                <select value={editForm.rattache_a_id} onChange={e => setEditForm({...editForm, rattache_a_id: e.target.value})} className="input">
+                  <option value="">Employé principal / indépendant — possède sa propre caisse</option>
+                  {employes.filter(emp => emp.id !== employe.id && !emp.rattache_a_id && emp.actif).map(emp => (
+                    <option key={emp.id} value={emp.id}>Rattaché à {emp.prenom} {emp.nom}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-400 mt-1">Un compte rattaché n'a pas de caisse propre : ses ventes et mouvements sont comptabilisés chez l'employé principal sélectionné.</p>
+                {employes.some(emp => emp.rattache_a_id === employe.id) && editForm.rattache_a_id && (
+                  <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mt-2">Les employés actuellement rattachés à ce compte seront automatiquement transférés vers le nouvel employé principal lors de la sauvegarde.</p>
+                )}
               </div>
               <div className="text-xs text-slate-400 bg-slate-50 rounded-lg px-3 py-2">
                 Membre depuis le {formatSafeDate(employe.created_at, 'd MMMM yyyy', { locale: fr })}
@@ -246,7 +259,7 @@ export default function AdminEmployes() {
 
       {selected && (
         <ModalEmploye
-          employe={selected} stats={selectedStats} graphique={selectedGraph}
+          employe={selected} stats={selectedStats} graphique={selectedGraph} employes={employes}
           onClose={() => { setSelected(null); setSelectedStats(null); setSelectedGraph(null); }}
           onSauvegarder={modifier}
         />
