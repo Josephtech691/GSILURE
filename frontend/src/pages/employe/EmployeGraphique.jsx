@@ -29,6 +29,8 @@ export default function EmployeGraphique() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [typeChart, setTypeChart] = useState('bar');
+  const [periodes,setPeriodes]=useState([]);const [periodeActive,setPeriodeActive]=useState(false);const [periodeSelectionnee,setPeriodeSelectionnee]=useState('');
+  useEffect(()=>{api.get('/periodes-employe').then(r=>{setPeriodes(r.data?.periodes||[]);setPeriodeActive(Boolean(r.data?.periode_active));setPeriodeSelectionnee(r.data?.periode||'');}).catch(()=>{});},[]);
 
   // Formulaire mouvement caisse
   const [showMouvement, setShowMouvement] = useState(false);
@@ -47,14 +49,16 @@ export default function EmployeGraphique() {
     setLoading(true);
     try {
       //modifier le fetch
-         const res = await api.get(`/ventes/graphique?mois=${mois}&annee=${annee}`);
+         const selected=periodes.find(p=>String(p.id)===String(periodeSelectionnee));const params=new URLSearchParams({mois,annee});if(periodeActive&&selected){params.set('date_debut',selected.date_debut);params.set('date_fin',selected.date_fin||new Date().toISOString().slice(0,10));}const res = await api.get(`/ventes/graphique?${params.toString()}`);
       //
       setData(res.data);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { charger(); }, [mois,annee]);
+  useEffect(() => { charger(); }, [mois,annee,periodeActive,periodeSelectionnee,periodes]);
+  const basculerPeriode=async()=>{if(!periodeActive&&!periodeSelectionnee){show('Choisissez d’abord une période.','error');return;}try{const r=await api.patch('/periodes-employe/toggle',{active:!periodeActive});setPeriodeActive(Boolean(r.data?.periode_active));}catch(e){show(e.response?.data?.message||'Impossible de basculer le mode période','error');}};
+  const choisirPeriode=async id=>{if(!id)return;try{await api.patch(`/periodes-employe/${id}/selectionner`);setPeriodeSelectionnee(id);setPeriodeActive(true);}catch(e){show(e.response?.data?.message||'Sélection période impossible','error')}};
 
   
   const soumettreMouvement = async (e) => {
@@ -107,17 +111,22 @@ export default function EmployeGraphique() {
       <ToastDisplay toast={toast} />
 
       {/* En-tête */}
+      <div className="card p-3 flex flex-wrap items-center gap-3">
+        <label className="text-sm font-medium"><input type="checkbox" checked={periodeActive} onChange={basculerPeriode}/> Filtrer mes graphiques par période</label>
+        <select className="input w-auto" value={periodeSelectionnee||''} onChange={e=>choisirPeriode(e.target.value)}><option value="">Choisir ma période</option>{periodes.map(p=><option key={p.id} value={p.id}>{p.date_debut} → {p.date_fin||'en cours'} {p.commentaire||''}</option>)}</select>
+        <span className="text-xs text-slate-500">Créez vos périodes dans Stock & Bacs.</span>
+      </div>
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800">Mes performances</h1>
           <p className="text-sm text-slate-500">Évolution mensuelle de vos ventes</p>
         </div>
         <div className="flex gap-2">
-          <select value={mois} onChange={e => setMois(e.target.value)} className="input w-auto text-sm">
+          <select disabled={periodeActive} value={mois} onChange={e => setMois(e.target.value)} className="input w-auto text-sm">
             {moisOptions().map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
           </select>
 
-          <select value={annee} onChange={e => setAnnee(e.target.value)} className="input w-auto text-sm">
+          <select disabled={periodeActive} value={annee} onChange={e => setAnnee(e.target.value)} className="input w-auto text-sm">
            {[0,1,2].map(i => {
            const y = new Date().getFullYear() - i;
             return <option key={y} value={y}>{y}</option>;
@@ -180,7 +189,7 @@ export default function EmployeGraphique() {
 
           {/* Résumé mois */}
           <div className="card p-5">
-            <h3 className="text-sm font-semibold text-slate-600 mb-4">Résumé — {moisOptions().find(o => o.val === mois)?.label}</h3>
+            <h3 className="text-sm font-semibold text-slate-600 mb-4">Résumé — {periodeActive&&periodes.find(p=>String(p.id)===String(periodeSelectionnee))?`${periodes.find(p=>String(p.id)===String(periodeSelectionnee)).date_debut} → ${periodes.find(p=>String(p.id)===String(periodeSelectionnee)).date_fin||'aujourd’hui'}`:moisOptions().find(o => o.val === mois)?.label}</h3>
             <div className="grid grid-cols-2 gap-3 text-sm">
               {[
                 { label: 'Kg vendus', value: `${(t.kg_total||0).toFixed(1)} kg`, color: 'text-ocean-700' },
@@ -200,7 +209,7 @@ export default function EmployeGraphique() {
            { /*nouveau*/}
             <div className="grid grid-cols-2 gap-3">
   <div className="bg-slate-50 rounded-lg p-3">
-    <p className="text-xs text-slate-400 mb-0.5">Vendu en {moisOptions().find(o=>o.val===mois)?.label}</p>
+    <p className="text-xs text-slate-400 mb-0.5">{periodeActive?'Vendu sur la période':'Vendu en '+moisOptions().find(o=>o.val===mois)?.label}</p>
     <p className="font-bold text-water-700">{parseInt(t.montant_total||0).toLocaleString('fr')} F</p>
   </div>
   <div className="bg-slate-50 rounded-lg p-3">
@@ -216,7 +225,7 @@ export default function EmployeGraphique() {
   {/* 1. Entré en caisse CE MOIS (selon mois sélectionné) */}
   <div className="bg-water-50 rounded-xl p-4">
     <p className="text-xs font-semibold text-water-700 uppercase tracking-wide mb-1">
-      📅 Entré en caisse — {moisOptions().find(o=>o.val===mois)?.label}
+      📅 Entré en caisse — {periodeActive?'période sélectionnée':moisOptions().find(o=>o.val===mois)?.label}
     </p>
     <p className="text-2xl font-bold text-water-700">
       {(

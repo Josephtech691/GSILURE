@@ -18,7 +18,7 @@ const STATUTS = {
 };
 
 export default function EmployeDemandes() {
-  const [demandes, setDemandes] = useState([]);
+  const [demandes, setDemandes] = useState([]);const [transfers,setTransfers]=useState([]);
   const [filtre, setFiltre] = useState('en_attente');
   const [loading, setLoading] = useState(true);
   const { toast, show } = useToast();
@@ -27,7 +27,7 @@ export default function EmployeDemandes() {
     setLoading(true);
     try {
       const r = await api.get('/ventes/mes-demandes');
-      setDemandes(Array.isArray(r.data) ? r.data : []);
+      setDemandes(Array.isArray(r.data) ? r.data : []);const tr=await api.get('/transferts-caisse');setTransfers(tr.data||[]);
     } catch (err) {
       show(err.response?.data?.message || 'Impossible de charger les demandes.', 'error');
     } finally { setLoading(false); }
@@ -35,6 +35,8 @@ export default function EmployeDemandes() {
 
   useEffect(() => { charger(); }, [charger]);
 
+  const traiterTransfer=async(id,statut)=>{try{await api.patch(`/transferts-caisse/${id}`,{statut});show(statut==='approuvee'?'Transfert accepté, caisses mises à jour':'Demande refusée','success');charger();}catch(e){show(e.response?.data?.message||'Action impossible','error')}};
+  const incoming=transfers.filter(t=>t.is_incoming && t.statut==='en_attente');
   const liste = demandes.filter(d => !filtre || d.statut === filtre);
 
   return (
@@ -47,6 +49,7 @@ export default function EmployeDemandes() {
         </div>
         <button onClick={charger} className="btn-secondary text-xs">↻ Actualiser</button>
       </div>
+      <section className="card p-4 space-y-3"><h2 className="font-semibold">Demandes de transfert reçues ({incoming.length})</h2>{incoming.length===0?<p className="text-sm text-slate-400">Aucune demande de transfert à confirmer.</p>:incoming.map(t=><div key={t.id} className="border rounded-xl p-3 space-y-2"><p className="font-semibold">{t.demandeur_nom} — {t.type_demande==='retrait'?'Retrait (vous recevez)':'Ajout (vous envoyez)'}</p><p className="text-lg font-bold">{Number(t.montant).toLocaleString('fr-FR')} FCFA</p><p className="text-sm text-slate-600">{t.commentaire}</p><p className="text-xs text-slate-400">Date : {t.date_operation}</p><div className="flex gap-2"><button className="btn-primary" onClick={()=>traiterTransfer(t.id,'approuvee')}>Confirmer</button><button className="btn-secondary" onClick={()=>traiterTransfer(t.id,'refusee')}>Refuser</button></div></div>)}</section><section className="card p-4"><h2 className="font-semibold mb-3">Historique des transferts de caisse</h2>{transfers.length===0?<p className="text-sm text-slate-400">Aucun transfert.</p>:<div className="space-y-2">{transfers.map(t=><div key={t.id} className="border-b py-2 text-sm"><strong>{t.demandeur_nom}</strong> → <strong>{t.destinataire_nom}</strong> · {t.type_demande} · {Number(t.montant).toLocaleString('fr-FR')} F <span className="text-xs">({t.statut})</span><p className="text-slate-500">{t.commentaire}</p></div>)}</div>}</section>
       <div className="flex flex-wrap gap-2">
         {[['en_attente','⏳ En attente'],['approuvee','✓ Approuvées'],['refusee','✕ Refusées'],['','Toutes']].map(([value,label]) => (
           <button key={value} onClick={() => setFiltre(value)}
