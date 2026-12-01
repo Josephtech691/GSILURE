@@ -34,8 +34,10 @@ export default function EmployeGraphique() {
 
   // Formulaire mouvement caisse
   const [showMouvement, setShowMouvement] = useState(false);
-  const [mvForm, setMvForm] = useState({ type: 'ajout', montant: '', commentaire: '', mois: '' });
+  const [mvForm, setMvForm] = useState({ type: 'ajout', montant: '', commentaire: '', destinataire_id: 'patron', date_mouvement: new Date().toISOString().slice(0,10) });
   const [mvLoading, setMvLoading] = useState(false);
+  const [cashEmployees, setCashEmployees] = useState([]);
+  useEffect(() => { api.get('/transferts-caisse/employes').then(r => setCashEmployees(Array.isArray(r.data) ? r.data : [])).catch(() => setCashEmployees([])); }, []);
 
   // Formulaire encaissement (versement au patron)
   const [showEncaissement, setShowEncaissement] = useState(false);
@@ -66,10 +68,16 @@ export default function EmployeGraphique() {
     if (!mvForm.montant || !mvForm.commentaire.trim()) return;
     setMvLoading(true);
     try {
-      await api.post('/ventes/mouvements-caisse', { ...mvForm, mois });
+      const { destinataire_id, date_mouvement, type, montant, commentaire } = mvForm;
+      if (destinataire_id === 'patron') {
+        await api.post('/ventes/mouvements-caisse', { type, montant, commentaire, date_mouvement, mois: String(date_mouvement).slice(0,7) });
+        show('Demande de mouvement envoyée au patron ✓', 'success');
+      } else {
+        await api.post('/transferts-caisse', { destinataire_id, type_demande: type, montant, commentaire, date_operation: date_mouvement });
+        show('Demande de transfert envoyée à l’employé ✓', 'success');
+      }
       setShowMouvement(false);
-      setMvForm({ type: 'ajout', montant: '', commentaire: '', mois: '' });
-      show('Demande de mouvement envoyée au patron ✓', 'success');
+      setMvForm({ type: 'ajout', montant: '', commentaire: '', destinataire_id: 'patron', date_mouvement: new Date().toISOString().slice(0,10) });
     } catch (err) { show(err.response?.data?.message || 'Erreur', 'error'); }
     finally { setMvLoading(false); }
   };
@@ -322,7 +330,7 @@ export default function EmployeGraphique() {
           <div className="card overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100">
               <h3 className="text-sm font-semibold text-slate-700">💼 Ajustements de caisse</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Signalez un surplus ou un manque d'argent — soumis pour approbation du patron</p>
+              <p className="text-xs text-slate-400 mt-0.5">Signalez un surplus ou un manque, au patron ou à un employé actif</p>
             </div>
             <div className="p-4 grid grid-cols-2 gap-3">
               <button onClick={() => { setMvForm({...mvForm, type: 'ajout'}); setShowMouvement(true); }}
@@ -352,6 +360,17 @@ export default function EmployeGraphique() {
                   ))}
                 </div>
                 <div>
+                  <label className="block text-xs font-medium text-slate-500 mb-1">Destinataire *</label>
+                  <select required className="input" value={mvForm.destinataire_id} onChange={e => setMvForm({...mvForm, destinataire_id: e.target.value})}>
+                    <option value="patron">Le patron (validation actuelle)</option>
+                    {cashEmployees.map(emp => <option key={emp.id} value={emp.id}>{emp.nom} {emp.prenom}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-500 mb-1">Jour du mouvement *</label>
+                  <input type="date" required className="input" value={mvForm.date_mouvement} onChange={e => setMvForm({...mvForm, date_mouvement: e.target.value})} />
+                </div>
+                <div>
                   <label className="block text-xs font-medium text-slate-500 mb-1">Montant (FCFA) *</label>
                   <input type="number" min="1" required value={mvForm.montant} onChange={e => setMvForm({...mvForm, montant: e.target.value})} className="input" placeholder="Ex: 5000" />
                 </div>
@@ -363,7 +382,7 @@ export default function EmployeGraphique() {
                 </div>
                 <div className="flex gap-2">
                   <button type="submit" disabled={mvLoading} className={`flex-1 py-2 text-sm font-medium rounded-lg text-white transition ${mvForm.type === 'ajout' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'}`}>
-                    {mvLoading ? 'Envoi…' : 'Soumettre au patron'}
+                    {mvLoading ? 'Envoi…' : mvForm.destinataire_id === 'patron' ? 'Soumettre au patron' : 'Envoyer la demande'}
                   </button>
                   <button type="button" onClick={() => setShowMouvement(false)} className="btn-secondary text-sm py-2">Annuler</button>
                 </div>
