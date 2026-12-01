@@ -86,7 +86,7 @@ function ModalEmploye({ employe, stats, graphique, employes, onClose, onSauvegar
                     <option key={emp.id} value={emp.id}>Rattaché à {emp.prenom} {emp.nom}</option>
                   ))}
                 </select>
-                <p className="text-xs text-slate-400 mt-1">Un compte rattaché n'a pas de caisse propre : ses ventes et mouvements sont comptabilisés chez l'employé principal sélectionné.</p>
+                <p className="text-xs text-slate-400 mt-1">Un compte rattaché n'a pas de caisse propre : ses ventes sont affectées à l'employé principal choisi. Les ventes déjà enregistrées gardent leur attribution historique; les nouvelles ventes suivent le statut en vigueur au moment de l'enregistrement.</p>
                 {employes.some(emp => emp.rattache_a_id === employe.id) && editForm.rattache_a_id && (
                   <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mt-2">Les employés actuellement rattachés à ce compte seront automatiquement transférés vers le nouvel employé principal lors de la sauvegarde.</p>
                 )}
