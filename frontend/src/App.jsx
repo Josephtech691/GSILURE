@@ -16,6 +16,7 @@ import EmployeJournee from './pages/employe/EmployeJournee';
 import EmployeGraphique from './pages/employe/EmployeGraphique';
 import EmployeProfil from './pages/employe/EmployeProfil';
 import EmployeDemandes from './pages/employe/EmployeDemandes';
+import EmployeStocks from './pages/employe/EmployeStocks';
 import DevLayout from './components/layout/DevLayout';
 import DevDashboard from './pages/dev/DevDashboard';
 import DevErreurs from './pages/dev/DevErreurs';
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/employe" element={<RequireAuth role="employee"><EmployeLayout /></RequireAuth>}>
           <Route index element={<EmployeJournee />} />
           <Route path="graphique" element={<EmployeGraphique />} />
+          <Route path="stocks" element={<EmployeStocks />} />
           <Route path="demandes" element={<EmployeDemandes />} />
           <Route path="profil" element={<EmployeProfil />} />
         </Route>
