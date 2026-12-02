@@ -126,6 +126,7 @@ export default function EmployeJournee() {
   const [journee, setJournee] = useState(null);
   const [clients, setClients] = useState([]);
   const [totaux, setTotaux] = useState({ total_kg: 0, total_recu: 0, valeur_theorique: 0 });
+  const [serveurAJour, setServeurAJour] = useState(true);
   const [loading, setLoading] = useState(true);
   const [ajoutLoading, setAjoutLoading] = useState(false);
   const [nouveauClient, setNouveauClient] = useState(null);
@@ -156,6 +157,7 @@ export default function EmployeJournee() {
       setJournee(res.data.journee);
       setClients(res.data.clients);
       setTotaux(res.data.totaux);
+      setServeurAJour(res.data.visibilite === 'toutes_ventes');
     } catch (err) {
       if (err.response?.status === 404) { setJournee(null); setClients([]); }
     } finally { setLoading(false); }
@@ -263,6 +265,12 @@ export default function EmployeJournee() {
       </div>
 
       {/* Bannière jour passé */}
+      {!serveurAJour && (
+        <div className="px-4 py-3 rounded-xl text-sm bg-red-50 border border-red-200 text-red-800">
+          ⚠️ Le serveur n’est pas à jour : les ventes des autres employés ne peuvent pas s’afficher. Redéployez le backend (back-gsilure).
+        </div>
+      )}
+
       {!isToday && (
         <div className={`flex items-center justify-between px-4 py-3 rounded-xl text-sm ${canEdit ? 'bg-water-50 border border-water-200 text-water-800' : 'bg-amber-50 border border-amber-200 text-amber-800'}`}>
           <span>{canEdit ? '✅ Modification autorisée (24h)' : '🔒 Lecture seule — journée passée'}</span>
