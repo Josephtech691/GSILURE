@@ -78,73 +78,41 @@ function CarteClient({ client, readOnly, onModifier, onSupprimer, onDemanderAnnu
   );
 
   return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full bg-ocean-100 text-ocean-700 text-xs font-bold flex items-center justify-center shrink-0">{client.numero_client}</span>
-          <div>
-            <p className="font-semibold text-slate-700 text-sm">Client {client.numero_client}</p>
-            <p className="text-xs text-slate-400">{client.heure_approx?.slice(0,5)}</p>
-            {client.type_stock && (
-  <p className="text-xs text-slate-400">{client.type_stock}{(client.poids_categories?.length ? client.poids_categories.join(', ') : client.poids_categorie) && ` · ${(client.poids_categories?.length ? client.poids_categories.join(', ') : client.poids_categorie)}`}</p>
-)}
-            {client.vente_employe_nom && client.vente_employe_id && <p className="text-xs text-ocean-600 mt-0.5">Vendu par : {client.vente_employe_nom}</p>}
-            {Array.isArray(client.bacs_repartition) && client.bacs_repartition.length > 0 && (
-              <p className="text-xs text-water-700 mt-0.5">
-                Bacs : {client.bacs_repartition.map(b => `Bac ${b.bac_numero} ${b.pourcentage}% (${Number(b.quantite_kg).toFixed(2)} kg)`).join(' · ')}
-              </p>
-            )}
-            {client.commentaire && <p className="text-xs text-slate-500 italic mt-0.5">{client.commentaire}</p>}
-          </div>
-        </div>
-        {!readOnly && (
-          <div className="flex gap-1">
-            <button onClick={() => setEdition(true)} className="p-1.5 text-slate-400 hover:text-ocean-600 hover:bg-ocean-50 rounded" title="Modifier">✏️</button>
-            <button onClick={() => onSupprimer(client.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Supprimer">🗑️</button>
-          </div>
-        )}
+    <div className="px-5 py-3 hover:bg-slate-50 transition">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-ocean-100 text-ocean-700 text-xs font-bold whitespace-nowrap shrink-0">
+          Client {client.numero_client_global || client.numero_client}
+        </span>
+        <span className={`text-xs font-bold px-2 py-0.5 rounded whitespace-nowrap ${client.client_nom==='INCONNU'?'bg-slate-100 text-slate-400':'bg-amber-100 text-amber-800'}`}>{client.client_nom || 'INCONNU'}</span>
+        {client.vente_employe_nom && <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded shrink-0">{client.vente_employe_nom}</span>}
+        <span className="font-bold text-slate-700 text-sm">{kg.toFixed(1)} kg</span>
+        <span className="text-water-700 font-medium text-sm">{recu.toLocaleString('fr')} FCFA</span>
+        <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${resteAnnule?'bg-blue-100 text-blue-700':reste>0?'bg-red-100 text-red-700':'bg-green-100 text-green-700'}`}>
+          {resteAnnule?'✓ Reste annulé':reste>0?`Reste : ${Math.round(reste).toLocaleString('fr')} F`:'✓ Soldé'}
+        </span>
+        <span className="text-xs text-slate-400 ml-auto shrink-0">{client.heure_approx?.slice(0,5)}</span>
+        {!readOnly && <span className="flex gap-1">
+          <button onClick={() => setEdition(true)} className="p-1 text-slate-400 hover:text-ocean-600 rounded" title="Modifier">✏️</button>
+          <button onClick={() => onSupprimer(client.id)} className="p-1 text-slate-400 hover:text-red-600 rounded" title="Supprimer">🗑️</button>
+        </span>}
       </div>
-
-      <div className="grid grid-cols-3 gap-2 mt-3">
-        <div className="text-center p-2 bg-slate-50 rounded-lg">
-          <p className="text-lg font-bold text-slate-700">{kg.toFixed(1)}</p>
-          <p className="text-xs text-slate-400">kg</p>
+      {(client.type_stock || client.commentaire || (Array.isArray(client.bacs_repartition) && client.bacs_repartition.length)) && (
+        <div className="mt-2 flex items-start gap-2 flex-wrap ml-1">
+          {client.type_stock && <span className="text-xs text-slate-500">{client.type_stock}{(client.poids_categories?.length ? client.poids_categories.join(', ') : client.poids_categorie) ? ` · ${(client.poids_categories?.length ? client.poids_categories.join(', ') : client.poids_categorie)}` : ''}</span>}
+          {Array.isArray(client.bacs_repartition) && client.bacs_repartition.length > 0 && <span className="text-xs text-water-700">Bacs : {client.bacs_repartition.map(b => `Bac ${b.bac_numero} ${b.pourcentage}% (${Number(b.quantite_kg).toFixed(2)} kg)`).join(' · ')}</span>}
+          {client.commentaire && <p className="text-xs text-slate-500 italic bg-slate-50 border border-slate-100 px-2.5 py-1.5 rounded-lg flex-1">💬 {client.commentaire}</p>}
         </div>
-        <div className="text-center p-2 bg-water-50 rounded-lg">
-          <p className="text-sm font-bold text-water-700">{recu.toLocaleString('fr')}</p>
-          <p className="text-xs text-water-500">FCFA reçus</p>
-        </div>
-        <div className={`text-center p-2 rounded-lg ${resteAnnule ? 'bg-green-50' : resteEnAttente ? 'bg-amber-50' : reste > 0 ? 'bg-red-50' : 'bg-green-50'}`}>
-          {resteAnnule ? (
-            <><p className="text-sm font-bold text-green-600">✓</p><p className="text-xs text-green-500">Annulé</p></>
-          ) : resteEnAttente ? (
-            <><p className="text-sm font-bold text-amber-600">⏳</p><p className="text-xs text-amber-500">En attente</p></>
-          ) : reste > 0 ? (
-            <><p className="text-sm font-bold text-red-600">{reste.toLocaleString('fr')}</p><p className="text-xs text-red-400">reste</p></>
-          ) : (
-            <><p className="text-sm font-bold text-green-600">✓</p><p className="text-xs text-green-500">soldé</p></>
-          )}
-        </div>
-      </div>
-
-      {/* Bouton annuler le reste */}
+      )}
       {reste > 0 && !resteAnnule && !resteEnAttente && !readOnly && (
-        <button onClick={() => setShowAnnulation(!showAnnulation)}
-          className="mt-2 w-full text-xs py-1.5 border border-amber-300 text-amber-700 rounded-lg hover:bg-amber-50 transition">
-          🤝 Annuler ce reste ({reste.toLocaleString('fr')} FCFA) — marché conclu / retrait ultérieur
+        <button onClick={() => setShowAnnulation(!showAnnulation)} className="mt-2 text-xs py-1.5 px-2 border border-amber-300 text-amber-700 rounded-lg hover:bg-amber-50 transition">
+          🤝 Annuler ce reste ({reste.toLocaleString('fr')} FCFA)
         </button>
       )}
-
       {showAnnulation && (
         <form onSubmit={soumettrAnnulation} className="mt-2 p-3 bg-amber-50 rounded-lg space-y-2">
           <p className="text-xs font-medium text-amber-700">Motif de l'annulation (requis pour approbation patron) :</p>
-          <textarea value={motifAnnulation} onChange={e => setMotifAnnulation(e.target.value)}
-            placeholder="Ex: Marché approuvé par le patron le 12/07 — remise accordée…"
-            rows={2} className="input resize-none text-xs" required />
-          <div className="flex gap-2">
-            <button type="submit" disabled={loading} className="btn-primary text-xs py-1">{loading ? '…' : 'Soumettre'}</button>
-            <button type="button" onClick={() => setShowAnnulation(false)} className="btn-secondary text-xs py-1">Annuler</button>
-          </div>
+          <textarea value={motifAnnulation} onChange={e => setMotifAnnulation(e.target.value)} rows={2} className="input resize-none" required />
+          <div className="flex gap-2"><button type="submit" disabled={loading} className="btn-primary text-xs">Envoyer</button><button type="button" onClick={() => setShowAnnulation(false)} className="btn-secondary text-xs">Annuler</button></div>
         </form>
       )}
     </div>
@@ -181,8 +149,8 @@ export default function EmployeJournee() {
   const [perteLoading, setPerteLoading] = useState(false);
 
 
-  const charger = useCallback(async () => {
-    setLoading(true);
+  const charger = useCallback(async (silencieux = false) => {
+    if (!silencieux) setLoading(true);
     try {
       const res = await api.get(`/ventes/journee?date=${date}`);
       setJournee(res.data.journee);
@@ -222,8 +190,7 @@ export default function EmployeJournee() {
     setAjoutLoading(true);
     try {
       const res = await api.post(`/ventes/journee/${journee.id}/clients`, nouveauClient);
-      const newList = [...clients, res.data.client];
-      setClients(newList); recalc(newList); setNouveauClient(null);
+      await charger(true); setNouveauClient(null);
       show('Client ajouté ✓', 'success');
     } catch (err) {
       if (err.queued) show('📶 Hors ligne — sauvegardé localement', 'info');
@@ -234,8 +201,7 @@ export default function EmployeJournee() {
   const modifierClient = async (id, form) => {
     try {
       const res = await api.put(`/ventes/clients/${id}`, form);
-      const newList = clients.map(c => c.id === id ? res.data.client : c);
-      setClients(newList); recalc(newList);
+      await charger(true);
       show('Modifié ✓', 'success');
     } catch (err) { show(err.response?.data?.message || 'Erreur', 'error'); }
   };
@@ -244,8 +210,7 @@ export default function EmployeJournee() {
     if (!confirm('Supprimer ce client ?')) return;
     try {
       await api.delete(`/ventes/clients/${id}`);
-      const newList = clients.filter(c => c.id !== id);
-      setClients(newList); recalc(newList);
+      await charger(true);
       show('Client supprimé', 'success');
     } catch (err) { show(err.response?.data?.message || 'Erreur', 'error'); }
   };
@@ -340,18 +305,25 @@ export default function EmployeJournee() {
             </div>
           )}
 
-          {/* Liste clients */}
-          <div className="space-y-3">
-            {clients.map(c => (
-  <CarteClient key={c.id} client={c} readOnly={!canEdit || (c.vente_employe_id && c.vente_employe_id !== user?.id)} stockTypes={stockTypes}
-    onModifier={modifierClient} onSupprimer={supprimerClient} onDemanderAnnulation={demanderAnnulation} />
-))}
-            {clients.length === 0 && !nouveauClient && (
-              <div className="card p-8 text-center text-slate-400">
-                <p className="text-3xl mb-2">🐟</p>
-                <p className="text-sm">Aucun client pour cette journée.</p>
-              </div>
-            )}
+          {/* Liste des ventes : même arborescence et présentation que le dashboard admin */}
+          <div className="card overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-600">🛒 Clients du {formatSafeDate(date, 'd MMMM', { locale: fr })}</h2>
+              <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">{clients.length} client{clients.length>1?'s':''}</span>
+            </div>
+            <div className="divide-y divide-slate-50">
+              {clients.map(c => (
+                <CarteClient key={c.id} client={c} readOnly={!canEdit || (c.vente_employe_id && c.vente_employe_id !== user?.id)} stockTypes={stockTypes}
+                  onModifier={modifierClient} onSupprimer={supprimerClient} onDemanderAnnulation={demanderAnnulation} />
+              ))}
+              {clients.length === 0 && !nouveauClient && <div className="p-8 text-center text-slate-400"><p className="text-3xl mb-2">🐟</p><p className="text-sm">Aucun client pour cette journée.</p></div>}
+            </div>
+            {clients.length > 0 && <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center gap-4 flex-wrap">
+              <span className="text-xs text-slate-500 font-semibold">Totaux :</span>
+              <span className="font-bold text-slate-700 text-sm">{clients.reduce((s,c)=>s+Number(c.kg_achetes||0),0).toFixed(1)} kg</span>
+              <span className="font-bold text-water-700 text-sm">{clients.reduce((s,c)=>s+Number(c.montant_recu||0),0).toLocaleString('fr')} FCFA</span>
+              <span className="text-xs font-medium text-red-500">{clients.reduce((s,c)=>{const r=Number(c.kg_achetes||0)*PRIX_KG-Number(c.montant_recu||0);return s+(c.reste_annule?0:Math.max(0,r));},0).toLocaleString('fr')} FCFA restants</span>
+            </div>}
           </div>
 
           {/* Formulaire nouveau client */}
