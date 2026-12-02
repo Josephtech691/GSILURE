@@ -8,6 +8,26 @@ import Chat from '../../components/chat/Chat';
 import { useToast, ToastDisplay } from '../../components/ui/Toast';
 
 const PRIX_KG = 2500;
+
+function StatCard({ label, value, color = 'slate', icon }) {
+  const cls = {
+    ocean: 'bg-ocean-50 text-ocean-700 border-ocean-100',
+    water: 'bg-water-50 text-water-700 border-water-100',
+    amber: 'bg-amber-50 text-amber-700 border-amber-100',
+    slate: 'bg-slate-50 text-slate-700 border-slate-100',
+  };
+  return (
+    <div className={`stat-card border ${cls[color]}`}>
+      <div className="flex items-start justify-between">
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-medium opacity-70 mb-1 truncate">{label}</p>
+          <p className="text-xl font-bold truncate">{value}</p>
+        </div>
+        {icon && <span className="text-xl opacity-60 ml-2 shrink-0">{icon}</span>}
+      </div>
+    </div>
+  );
+}
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 function CarteClient({ client, readOnly, onModifier, onSupprimer, onDemanderAnnulation, stockTypes }) {
@@ -299,19 +319,66 @@ export default function EmployeJournee() {
         <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-ocean-500 border-t-transparent rounded-full animate-spin" /></div>
       ) : (
         <>
-          {/* Totaux */}
-          {(clients.length > 0 || journee) && (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="stat-card text-center"><p className="text-2xl font-bold text-slate-700">{totaux.total_kg.toFixed(1)}</p><p className="text-xs text-slate-400 mt-0.5">kg vendus</p></div>
-              <div className="stat-card text-center"><p className="text-lg font-bold text-water-700">{totaux.total_recu.toLocaleString('fr')}</p><p className="text-xs text-slate-400 mt-0.5">FCFA encaissés</p></div>
-              <div className={`stat-card text-center ${totaux.valeur_theorique - totaux.total_recu > 0 ? 'border-red-200' : 'border-green-200'}`}>
-                <p className={`text-lg font-bold ${totaux.valeur_theorique - totaux.total_recu > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                  {(totaux.valeur_theorique - totaux.total_recu).toLocaleString('fr')}
-                </p>
-                <p className="text-xs text-slate-400 mt-0.5">FCFA restants</p>
-              </div>
-            </div>
-          )}
+          {/* Stats de la journée : même présentation que l'admin (toutes les ventes de la date) */}
+          {(clients.length > 0 || journee) && (() => {
+            const kgJour = clients.reduce((a, c) => a + Number(c.kg_achetes || 0), 0);
+            const caJour = clients.reduce((a, c) => a + Number(c.montant_recu || 0), 0);
+            const parEmp = {};
+            clients.forEach(c => {
+              const k = c.vente_employe_id || 'inconnu';
+              if (!parEmp[k]) parEmp[k] = { id: k, nom: c.vente_employe_nom || '—', kg: 0, ca: 0, nb: 0 };
+              parEmp[k].kg += Number(c.kg_achetes || 0);
+              parEmp[k].ca += Number(c.montant_recu || 0);
+              parEmp[k].nb += 1;
+            });
+            const lignes = Object.values(parEmp).sort((x, y) => y.kg - x.kg);
+            return (
+              <>
+                <div>
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">
+                    Journée du {formatSafeDate(date, 'd MMM', { locale: fr })}
+                  </p>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <StatCard icon="⚖️" label="Kg vendus" value={`${kgJour.toFixed(1)} kg`} color="ocean" />
+                    <StatCard icon="💵" label="CA encaissé" value={`${Math.round(caJour).toLocaleString('fr')} F`} color="water" />
+                    <StatCard icon="👥" label="Clients" value={clients.length} color="slate" />
+                    <StatCard icon="⚠️" label="Reste à percevoir" value={`${Math.round(kgJour * PRIX_KG - caJour).toLocaleString('fr')} F`} color="amber" />
+                  </div>
+                </div>
+
+                <div className="card overflow-hidden">
+                  <div className="px-5 py-3 border-b border-slate-100">
+                    <h2 className="text-sm font-semibold text-slate-600">👥 Par employé — {formatSafeDate(date, 'd MMMM', { locale: fr })}</h2>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50"><tr>
+                        <th className="px-4 py-2.5 text-left text-xs font-semibold text-slate-500">Employé</th>
+                        <th className="px-4 py-2.5 text-right text-xs font-semibold text-slate-500">Kg vendus</th>
+                        <th className="px-4 py-2.5 text-right text-xs font-semibold text-slate-500">Encaissé</th>
+                        <th className="px-4 py-2.5 text-right text-xs font-semibold text-slate-500">Clients</th>
+                        <th className="px-4 py-2.5 text-right text-xs font-semibold text-slate-500">Reste</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {lignes.map(e => {
+                          const reste = Math.round(e.kg * PRIX_KG - e.ca);
+                          return (
+                            <tr key={e.id} className="hover:bg-slate-50">
+                              <td className="px-4 py-3 font-medium text-slate-700">{e.nom}</td>
+                              <td className="px-4 py-3 text-right">{e.kg.toFixed(1)} kg</td>
+                              <td className="px-4 py-3 text-right text-water-700 font-medium">{Math.round(e.ca).toLocaleString('fr')} F</td>
+                              <td className="px-4 py-3 text-right text-slate-500">{e.nb}</td>
+                              <td className={`px-4 py-3 text-right font-medium ${reste > 0 ? 'text-red-600' : 'text-green-600'}`}>{reste.toLocaleString('fr')} F</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
 
           {/* Liste des ventes : même arborescence et présentation que le dashboard admin */}
           <div className="card overflow-hidden">

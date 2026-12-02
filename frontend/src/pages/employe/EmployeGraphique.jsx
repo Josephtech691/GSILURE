@@ -289,11 +289,7 @@ export default function EmployeGraphique() {
           {/* Stock global (lecture seule pour l'employé) */}
           <div className="card p-5">
             <h3 className="text-sm font-semibold text-slate-600 mb-4">🐟 État du stock global</h3>
-            <div className="grid grid-cols-3 gap-3 mb-4">
-              <div className="text-center p-3 bg-ocean-50 rounded-lg">
-                <p className="text-xl font-bold text-ocean-700">{totalKgAchete.toFixed(1)}</p>
-                <p className="text-xs text-slate-400 mt-0.5">kg achetés</p>
-              </div>
+            <div className="grid grid-cols-2 gap-3 mb-4">
               <div className="text-center p-3 bg-water-50 rounded-lg">
                 <p className="text-xl font-bold text-water-700">{totalKgVendu.toFixed(1)}</p>
                 <p className="text-xs text-slate-400 mt-0.5">kg vendus</p>
@@ -303,26 +299,34 @@ export default function EmployeGraphique() {
                 <p className="text-xs text-slate-400 mt-0.5">kg restants</p>
               </div>
               <div className="text-center p-3 bg-red-50 rounded-lg">
-  <p className="text-xl font-bold text-red-600">{totalKgPerdu.toFixed(1)}</p>
-  <p className="text-xs text-slate-400 mt-0.5">kg perdus</p>
-</div>
+                <p className="text-xl font-bold text-red-600">{totalKgPerdu.toFixed(1)}</p>
+                <p className="text-xs text-slate-400 mt-0.5">kg perdus</p>
+              </div>
+              <div className="text-center p-3 bg-amber-50 rounded-lg">
+                <p className="text-xl font-bold text-amber-700">{totalKgRetire.toFixed(1)}</p>
+                <p className="text-xs text-slate-400 mt-0.5">kg retirés</p>
+              </div>
             </div>
 
-            {/* Détail par type/bac */}
-            {stockGlobal.par_type?.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Détail par type</p>
-                {stockGlobal.par_type.map((s, i) => (
-                  <div key={i} className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-lg text-sm">
-                    <span className="text-slate-600">
-                      {s.bac_numero && <span className="font-mono text-xs bg-ocean-100 text-ocean-700 px-1.5 py-0.5 rounded mr-2">Bac {s.bac_numero}</span>}
-                      {s.type_stock} {s.poids_categorie && `· ${s.poids_categorie}`}
-                    </span>
-                    <span className="font-semibold text-slate-700">{parseFloat(s.total_kg).toFixed(1)} kg</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            {/* Bacs : uniquement kg vendus et kg restants */}
+            {(() => {
+              const bacsActifs = (stockGlobal.bacs || []).filter(b => Number(b.kg_entre) > 0 || Number(b.kg_vendu) > 0 || Number(b.kg_restant) > 0);
+              if (!bacsActifs.length) return null;
+              return (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Bacs</p>
+                  {bacsActifs.map(b => (
+                    <div key={b.bac_numero} className="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-lg text-sm">
+                      <span className="font-mono text-xs bg-ocean-100 text-ocean-700 px-1.5 py-0.5 rounded">Bac {b.bac_numero}</span>
+                      <span className="flex items-center gap-4 text-xs">
+                        <span className="text-slate-500">Vendu : <strong className="text-water-700">{Number(b.kg_vendu).toFixed(1)} kg</strong></span>
+                        <span className="text-slate-500">Restant : <strong className="text-green-700">{Number(b.kg_restant).toFixed(1)} kg</strong></span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           {!user?.rattache_a_id && <>
