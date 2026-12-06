@@ -32,7 +32,7 @@ export default function EmployeStocks() {
   const [periods, setPeriods] = useState({ periodes: [], periode_active: false });
   const [chart, setChart] = useState([]);
 
-  const [depotForm, setDepotForm] = useState({ quantite_kg: '', type_stock: 'silure', poids_categorie: '', bac_numero: '', date_depot: aujourdhui(), note: '' });
+  const [depotForm, setDepotForm] = useState({ quantite_kg: '', type_stock: 'silure', poids_categorie: '', bac_numero: '', date_depot: aujourdhui(), note: '', reduction_pct: '' });
   const [prixForm, setPrixForm] = useState({ type_stock: 'silure', poids_categorie: '', nouveau_prix: '' });
   const [perteForm, setPerteForm] = useState({ sous_type: 'perte_poids', type_stock: 'silure', poids_categorie: '', bac_numero: '', quantite_kg: '', commentaire: '', date_mouvement: aujourdhui() });
   const [retraitForm, setRetraitForm] = useState({ bac_numero: '', quantite_kg: '', date_mouvement: aujourdhui(), commentaire: '' });
@@ -296,6 +296,10 @@ export default function EmployeStocks() {
                 <input type="date" value={depotForm.date_depot} onChange={(e) => setDepotForm({ ...depotForm, date_depot: e.target.value })} className="input" />
               </div>
               <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Réduction (%) — optionnel</label>
+                <input type="number" step="any" min="0" max="100" value={depotForm.reduction_pct} onChange={(e) => setDepotForm({ ...depotForm, reduction_pct: e.target.value })} className="input" placeholder="Ex: 5" />
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">Note</label>
                 <input type="text" value={depotForm.note} onChange={(e) => setDepotForm({ ...depotForm, note: e.target.value })} className="input" placeholder="Optionnel" />
               </div>
@@ -303,7 +307,8 @@ export default function EmployeStocks() {
             {depotForm.quantite_kg && (
               <div className="px-3 py-2.5 bg-ocean-50 rounded-lg text-sm text-ocean-700">
                 Prix courant : <strong>{prixCourant(depotForm.type_stock, depotForm.poids_categorie).toLocaleString('fr')} FCFA/kg</strong>
-                {' · '}Valeur estimée : <strong>{(parseFloat(depotForm.quantite_kg) * prixCourant(depotForm.type_stock, depotForm.poids_categorie)).toLocaleString('fr')} FCFA</strong>
+                {Number(depotForm.reduction_pct) > 0 && <>{' · '}Réduction : <strong>−{Number(depotForm.reduction_pct)} %</strong></>}
+                {' · '}Valeur estimée : <strong>{Math.round(parseFloat(depotForm.quantite_kg) * prixCourant(depotForm.type_stock, depotForm.poids_categorie) * (1 - (Number(depotForm.reduction_pct) || 0) / 100)).toLocaleString('fr')} FCFA</strong>
               </div>
             )}
             <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Enregistrement…' : '+ Enregistrer ce dépôt'}</button>
@@ -326,7 +331,7 @@ export default function EmployeStocks() {
                   <td className="px-3 py-2.5 text-slate-500 text-xs">{d.poids_categorie || '—'}</td>
                   <td className="px-3 py-2.5 text-center">{d.bac_numero ? <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${COULEURS_BAC[d.bac_numero - 1]}`}>B{d.bac_numero}</span> : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-medium">{fmt(d.quantite_kg)}</td>
-                  <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{Math.round(d.valeur_totale || 0).toLocaleString('fr')} F</td>
+                  <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{Math.round(d.valeur_totale || 0).toLocaleString('fr')} F{Number(d.reduction_pct) > 0 && <span className="ml-1 text-[10px] bg-amber-100 text-amber-700 px-1 rounded">−{Number(d.reduction_pct)}%</span>}</td>
                   <td className="px-3 py-2.5 text-slate-400 text-xs italic">{d.note || '—'}</td>
                   <td className="px-2 py-2.5"><button onClick={() => supprimerDepot(d.id)} className="text-slate-300 hover:text-red-500 transition text-xs">✕</button></td>
                 </tr>
