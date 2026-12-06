@@ -307,8 +307,8 @@ export default function EmployeStocks() {
             {depotForm.quantite_kg && (
               <div className="px-3 py-2.5 bg-ocean-50 rounded-lg text-sm text-ocean-700">
                 Prix courant : <strong>{prixCourant(depotForm.type_stock, depotForm.poids_categorie).toLocaleString('fr')} FCFA/kg</strong>
-                {Number(depotForm.reduction_pct) > 0 && <>{' · '}Réduction : <strong>−{Number(depotForm.reduction_pct)} %</strong></>}
-                {' · '}Valeur estimée : <strong>{Math.round(parseFloat(depotForm.quantite_kg) * prixCourant(depotForm.type_stock, depotForm.poids_categorie) * (1 - (Number(depotForm.reduction_pct) || 0) / 100)).toLocaleString('fr')} FCFA</strong>
+                {Number(depotForm.reduction_pct) > 0 && <>{' · '}Réduction : <strong>−{Number(depotForm.reduction_pct)} %</strong>{' · '}Entre dans le stock : <strong>{(Math.round(parseFloat(depotForm.quantite_kg) * (1 - Number(depotForm.reduction_pct) / 100) * 1000) / 1000).toLocaleString('fr')} kg</strong></>}
+                {' · '}Valeur estimée : <strong>{Math.round(parseFloat(depotForm.quantite_kg) * (1 - (Number(depotForm.reduction_pct) || 0) / 100) * prixCourant(depotForm.type_stock, depotForm.poids_categorie)).toLocaleString('fr')} FCFA</strong>
               </div>
             )}
             <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Enregistrement…' : '+ Enregistrer ce dépôt'}</button>
@@ -330,8 +330,8 @@ export default function EmployeStocks() {
                   <td className="px-3 py-2.5 font-medium text-slate-700 capitalize">{d.type_stock}</td>
                   <td className="px-3 py-2.5 text-slate-500 text-xs">{d.poids_categorie || '—'}</td>
                   <td className="px-3 py-2.5 text-center">{d.bac_numero ? <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${COULEURS_BAC[d.bac_numero - 1]}`}>B{d.bac_numero}</span> : '—'}</td>
-                  <td className="px-3 py-2.5 text-right font-medium">{fmt(d.quantite_kg)}</td>
-                  <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{Math.round(d.valeur_totale || 0).toLocaleString('fr')} F{Number(d.reduction_pct) > 0 && <span className="ml-1 text-[10px] bg-amber-100 text-amber-700 px-1 rounded">−{Number(d.reduction_pct)}%</span>}</td>
+                  <td className="px-3 py-2.5 text-right font-medium">{fmt(d.quantite_kg)}{Number(d.reduction_pct) > 0 && <span title={`Dépôt de ${fmt(d.quantite_brute_kg)} kg avec ${Number(d.reduction_pct)} % de réduction`} className="ml-1 text-[10px] bg-amber-100 text-amber-700 px-1 rounded">−{Number(d.reduction_pct)}% sur {fmt(d.quantite_brute_kg)}</span>}</td>
+                  <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{Math.round(d.valeur_totale || 0).toLocaleString('fr')} F</td>
                   <td className="px-3 py-2.5 text-slate-400 text-xs italic">{d.note || '—'}</td>
                   <td className="px-2 py-2.5"><button onClick={() => supprimerDepot(d.id)} className="text-slate-300 hover:text-red-500 transition text-xs">✕</button></td>
                 </tr>
