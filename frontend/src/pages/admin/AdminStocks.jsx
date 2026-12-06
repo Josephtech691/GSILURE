@@ -27,7 +27,7 @@ export default function AdminStocks() {
   const [prix, setPrix]             = useState([]);
   const [loading, setLoading]       = useState(true);
 
-  const [depotForm, setDepotForm]   = useState({ quantite_kg:'', type_stock:'silure', poids_categorie:'', bac_numero:'', date_depot:'', note:'' });
+  const [depotForm, setDepotForm]   = useState({ quantite_kg:'', type_stock:'silure', poids_categorie:'', bac_numero:'', date_depot:'', note:'', reduction_pct:'' });
   const [depotLoading, setDepotLoading] = useState(false);
 
   const [prixForm, setPrixForm]     = useState({ type_stock:'silure', poids_categorie:'', nouveau_prix:'' });
@@ -132,7 +132,7 @@ export default function AdminStocks() {
     e.preventDefault(); setDepotLoading(true);
     try {
       await api.post('/stocks', depotForm);
-      setDepotForm({ quantite_kg:'', type_stock:'silure', poids_categorie:'', bac_numero:'', date_depot:'', note:'' });
+      setDepotForm({ quantite_kg:'', type_stock:'silure', poids_categorie:'', bac_numero:'', date_depot:'', note:'', reduction_pct:'' });
       await charger(); show('Dépôt enregistré ✓', 'success');
     } catch (err) { show(err.response?.data?.message || 'Erreur', 'error'); }
     finally { setDepotLoading(false); }
@@ -357,6 +357,11 @@ export default function AdminStocks() {
                   onChange={e => setDepotForm({...depotForm, date_depot: e.target.value})} className="input" />
               </div>
               <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Réduction (%) — optionnel</label>
+                <input type="number" step="any" min="0" max="100" value={depotForm.reduction_pct}
+                  onChange={e => setDepotForm({...depotForm, reduction_pct: e.target.value})} className="input" placeholder="Ex: 5" />
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-slate-500 mb-1">Note</label>
                 <input type="text" value={depotForm.note} onChange={e => setDepotForm({...depotForm, note: e.target.value})} className="input" placeholder="Optionnel" />
               </div>
@@ -364,7 +369,8 @@ export default function AdminStocks() {
             {depotForm.quantite_kg && depotForm.type_stock && (
               <div className="px-3 py-2.5 bg-ocean-50 rounded-lg text-sm text-ocean-700">
                 Prix courant : <strong>{prixCourant(depotForm.type_stock, depotForm.poids_categorie).toLocaleString('fr')} FCFA/kg</strong>
-                {' · '}Valeur estimée : <strong>{(parseFloat(depotForm.quantite_kg) * prixCourant(depotForm.type_stock, depotForm.poids_categorie)).toLocaleString('fr')} FCFA</strong>
+                {Number(depotForm.reduction_pct) > 0 && <>{' · '}Réduction : <strong>−{Number(depotForm.reduction_pct)} %</strong></>}
+                {' · '}Valeur estimée : <strong>{Math.round(parseFloat(depotForm.quantite_kg) * prixCourant(depotForm.type_stock, depotForm.poids_categorie) * (1 - (Number(depotForm.reduction_pct) || 0) / 100)).toLocaleString('fr')} FCFA</strong>
               </div>
             )}
             <button type="submit" disabled={depotLoading} className="btn-primary">
@@ -399,7 +405,7 @@ export default function AdminStocks() {
                       {d.bac_numero ? <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${COULEURS_BAC[d.bac_numero-1]}`}>B{d.bac_numero}</span> : '—'}
                     </td>
                     <td className="px-3 py-2.5 text-right font-medium">{parseFloat(d.quantite_kg).toFixed(1)}</td>
-                    <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{parseInt(d.valeur_totale||0).toLocaleString('fr')} F</td>
+                    <td className="px-3 py-2.5 text-right text-water-700 text-xs font-semibold">{parseInt(d.valeur_totale||0).toLocaleString('fr')} F{Number(d.reduction_pct) > 0 && <span className="ml-1 text-[10px] bg-amber-100 text-amber-700 px-1 rounded">−{Number(d.reduction_pct)}%</span>}</td>
                     <td className="px-3 py-2.5 text-slate-400 text-xs italic">{d.note || '—'}</td>
                     <td className="px-2 py-2.5">
                       <button onClick={() => supprimerDepot(d.id)} className="text-slate-300 hover:text-red-500 transition text-xs">✕</button>
