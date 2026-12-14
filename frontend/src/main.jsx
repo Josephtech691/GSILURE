@@ -25,37 +25,20 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 );
 
 /**
- * Enregistre le Service Worker et demande immédiatement une mise à jour.
- * Cela évite d'attendre longtemps entre deux déploiements Vercel.
+ * Aucun cache applicatif : on nettoie ce que d'anciennes versions ont pu laisser
+ * (service workers, caches du navigateur, file d'attente hors ligne).
+ * Seule la session (jeton de connexion) reste enregistrée jusqu'à la déconnexion.
  */
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', async () => {
-    try {
-      const registration = await navigator.serviceWorker.register('/sw.js', {
-        updateViaCache: 'none',
-      });
-
-      // Vérifie immédiatement si Vercel possède une nouvelle version.
-      await registration.update();
-
-      registration.addEventListener('updatefound', () => {
-        const newWorker = registration.installing;
-
-        if (!newWorker) return;
-
-        newWorker.addEventListener('statechange', () => {
-          if (
-            newWorker.state === 'installed' &&
-            navigator.serviceWorker.controller
-          ) {
-            console.info('Nouvelle version détectée. Rechargement...');
-          }
-        });
-      });
-
-      console.info('Service Worker enregistré.');
-    } catch (error) {
-      console.error('Erreur Service Worker :', error);
+(async () => {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
     }
-  });
-}
+    if (window.caches) {
+      const noms = await caches.keys();
+      await Promise.all(noms.map((n) => caches.delete(n)));
+    }
+    if (window.indexedDB) indexedDB.deleteDatabase('poissonnerie_offline');
+  } catch { /* le nettoyage ne doit jamais bloquer l'application */ }
+})();
