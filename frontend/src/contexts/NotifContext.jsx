@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
-import api, { syncOfflineQueue } from '../lib/api';
-import { reportError } from '../lib/errorReporter';
+import api from '../lib/api';
 
 const NotifContext = createContext(null);
 
@@ -9,20 +8,9 @@ export const NotifProvider = ({ children }) => {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [syncMsg, setSyncMsg] = useState(null);
 
   useEffect(() => {
-    const goOnline = async () => {
-      setIsOnline(true);
-      const result = await syncOfflineQueue();
-      if (result.errors > 0) {
-        reportError({ source: 'offline', niveau: 'warning', message: `${result.errors} action(s) hors ligne refusée(s) par le serveur à la synchronisation`, contexte: { synces: result.synced, refusees: result.errors } });
-      }
-      if (result.synced > 0) {
-        setSyncMsg(`✅ ${result.synced} action(s) synchronisée(s).`);
-        window.setTimeout(() => setSyncMsg(null), 4000);
-      }
-    };
+    const goOnline = () => setIsOnline(true);
     const goOffline = () => setIsOnline(false);
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
@@ -55,7 +43,7 @@ export const NotifProvider = ({ children }) => {
   const nbNonLues = notifications.filter(n => !n.lu).length;
 
   return (
-    <NotifContext.Provider value={{ notifications, nbNonLues, marquerLu, effacerToutes, isOnline, syncMsg }}>
+    <NotifContext.Provider value={{ notifications, nbNonLues, marquerLu, effacerToutes, isOnline }}>
       {children}
     </NotifContext.Provider>
   );
