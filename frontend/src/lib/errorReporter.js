@@ -40,7 +40,7 @@ export function initErrorReporter() {
   window.addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
     // Les erreurs axios sont déjà traitées par l'intercepteur API
-    if (r?.isAxiosError || r?.queued) return;
+    if (r?.isAxiosError) return;
     reportError({ message: r?.message || String(r || 'Promesse rejetée'), stack: r?.stack, contexte: { type: 'unhandledrejection' } });
   });
 }
