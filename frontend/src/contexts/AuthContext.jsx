@@ -14,7 +14,10 @@ export const AuthProvider = ({ children }) => {
     if (!token) { setLoading(false); return; }
     api.get('/auth/me')
       .then(r => { setUser(r.data); localStorage.setItem('user', JSON.stringify(r.data)); })
-      .catch(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null); })
+      .catch((err) => {
+        // Seul un refus explicite du jeton (401) coupe la session ; une panne réseau la conserve.
+        if (err?.response?.status === 401) { localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null); }
+      })
       .finally(() => setLoading(false));
   }, []);
 
