@@ -31,6 +31,8 @@ export default function EmployeStocks() {
   const [prix, setPrix] = useState([]);
   const [periods, setPeriods] = useState({ periodes: [], periode_active: false });
   const [chart, setChart] = useState([]);
+  const [transferts, setTransferts] = useState([]);
+  const [transfertForm, setTransfertForm] = useState({ bac_source: '', bac_destination: '', quantite_kg: '', date_transfert: aujourdhui(), commentaire: '' });
 
   const [depotForm, setDepotForm] = useState({ quantite_kg: '', type_stock: 'silure', poids_categorie: '', bac_numero: '', date_depot: aujourdhui(), note: '', reduction_pct: '' });
   const [prixForm, setPrixForm] = useState({ type_stock: 'silure', poids_categorie: '', nouveau_prix: '' });
@@ -41,10 +43,11 @@ export default function EmployeStocks() {
 
   const charger = useCallback(async () => {
     try {
-      const [b, d, h, p, pr] = await Promise.all([
+      const [b, d, h, p, pr, tr] = await Promise.all([
         api.get('/stocks-employe/bacs'), api.get('/stocks-employe'), api.get('/stocks-employe/historique'),
-        api.get('/periodes-employe'), api.get('/stocks-employe/prix'),
+        api.get('/periodes-employe'), api.get('/stocks-employe/prix'), api.get('/stocks-employe/transferts'),
       ]);
+      setTransferts(tr.data || []);
       setBacsData(b.data); setDepots(d.data || []); setHist(h.data || []); setPrix(pr.data || []);
       setPeriods(p.data || { periodes: [], periode_active: false });
       try {
@@ -91,6 +94,21 @@ export default function EmployeStocks() {
   const supprimerMouvement = async (id) => {
     if (!window.confirm('Supprimer ce mouvement et recalculer votre stock ?')) return;
     envoyer(() => api.delete(`/stocks-employe/mouvements/${id}`), 'Mouvement supprimé');
+  };
+  const dispoBac = (n) => Number((bacsData?.bacs_resume || []).find((b) => Number(b.bac_numero) === Number(n))?.kg_disponible_bac ?? 0);
+  const effectuerTransfert = async (e) => {
+    e.preventDefault();
+    const kg = Number(transfertForm.quantite_kg);
+    if (!transfertForm.bac_source || !transfertForm.bac_destination) return show('Choisis le bac à retirer et le bac de destination.', 'error');
+    if (transfertForm.bac_source === transfertForm.bac_destination) return show('Les deux bacs doivent être différents.', 'error');
+    if (!Number.isFinite(kg) || kg <= 0) return show('La quantité doit être supérieure à 0 kg.', 'error');
+    if (kg > dispoBac(transfertForm.bac_source) + 0.0005) return show(`Stock insuffisant dans le bac ${transfertForm.bac_source} (${dispoBac(transfertForm.bac_source).toFixed(2)} kg disponibles).`, 'error');
+    if (await envoyer(() => api.post('/stocks-employe/transferts', { ...transfertForm, quantite_kg: kg }), 'Transfert enregistré'))
+      setTransfertForm({ bac_source: '', bac_destination: '', quantite_kg: '', date_transfert: aujourdhui(), commentaire: '' });
+  };
+  const annulerTransfert = async (t) => {
+    if (!window.confirm(`Annuler ce transfert de ${Number(t.quantite_kg).toFixed(2)} kg (Bac ${t.bac_source} → Bac ${t.bac_destination}) ?`)) return;
+    envoyer(() => api.delete(`/stocks-employe/transferts/${t.id}`), 'Transfert annulé');
   };
   const creerPeriode = async (e) => { e.preventDefault(); envoyer(() => api.post('/periodes-employe', pf), 'Période créée et activée'); };
   const basculerPeriode = () => envoyer(() => api.patch('/periodes-employe/toggle', { active: !periods.periode_active }), 'Période mise à jour');
@@ -139,7 +157,7 @@ export default function EmployeStocks() {
       <div className="flex rounded-xl border border-slate-200 overflow-hidden bg-white flex-wrap">
         {[
           { id: 'bacs', label: '🐟 Vue par bacs' }, { id: 'depot', label: '📦 Nouveau dépôt' }, { id: 'historique', label: '📋 Historique' },
-          { id: 'prix', label: '💰 Prix' }, { id: 'pertes', label: '⚠️ Pertes' }, { id: 'retrait', label: '📤 Retrait stock' },
+          { id: 'prix', label: '💰 Prix' }, { id: 'pertes', label: '⚠️ Pertes' }, { id: 'retrait', label: '📤 Retrait stock' }, { id: 'transfert', label: '🔁 Transfert' },
         ].map((tab) => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)}
             className={`flex-1 py-2.5 text-xs font-medium transition min-w-[80px] ${activeTab === tab.id ? 'bg-ocean-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
@@ -191,6 +209,9 @@ export default function EmployeStocks() {
                   </div>
                   <div className="px-3 pb-3 pt-2 border-t border-slate-100 space-y-1">
                     <div className="flex justify-between text-xs"><span className="text-slate-500">Valeur restante</span><strong className="text-green-700">{valeur.toLocaleString('fr-FR')} FCFA</strong></div>
+                    {(Number(r.kg_transfere_in) > 0 || Number(r.kg_transfere_out) > 0) && (
+                      <div className="flex justify-between text-xs"><span className="text-green-700">Reçus : +{fmt(r.kg_transfere_in)} kg</span><span className="text-slate-500">Transférés : −{fmt(r.kg_transfere_out)} kg</span></div>
+                    )}
                     {(Number(r.kg_vendu_bac) > 0 || Number(r.kg_perdu_bac) > 0 || Number(r.kg_retire_bac) > 0) && (
                       <div className="flex justify-between text-xs flex-wrap gap-x-2">
                         <span className="text-water-700">Vendus : {fmt(r.kg_vendu_bac)} kg</span>
@@ -432,6 +453,65 @@ export default function EmployeStocks() {
                     <td className="py-2">{formatDateSafe(r.date_mouvement)}</td><td>{r.bac_numero ? `Bac ${r.bac_numero}` : '—'}</td>
                     <td className="font-semibold">{fmt(r.quantite_kg, 2)} kg</td><td>{r.commentaire || '—'}</td>
                     <td className="text-center px-2"><button type="button" onClick={() => supprimerMouvement(r.id)} className="text-slate-300 hover:text-red-500 text-xs">✕</button></td>
+                  </tr>))}</tbody>
+              </table></div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ─── TRANSFERT ─── */}
+      {activeTab === 'transfert' && (
+        <div className="space-y-4">
+          <form onSubmit={effectuerTransfert} className="card p-5 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-800">🔁 Transférer du stock d'un bac à un autre</h2>
+              <p className="text-sm text-slate-500 mt-1">Choisis le bac à retirer, le bac qui reçoit, la date, la quantité et un commentaire facultatif.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-slate-600">Bac à retirer
+                <select required value={transfertForm.bac_source} onChange={(e) => setTransfertForm((f) => ({ ...f, bac_source: e.target.value, bac_destination: f.bac_destination === e.target.value ? '' : f.bac_destination }))} className="input mt-1">
+                  <option value="">— Choisir un bac —</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => { const kg = dispoBac(n); return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Bac de destination
+                <select required value={transfertForm.bac_destination} onChange={(e) => setTransfertForm((f) => ({ ...f, bac_destination: e.target.value }))} className="input mt-1">
+                  <option value="">— Choisir un bac —</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n} disabled={String(n) === transfertForm.bac_source}>Bac {n} · {dispoBac(n).toFixed(2)} kg actuellement</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Date du transfert
+                <input required type="date" value={transfertForm.date_transfert} onChange={(e) => setTransfertForm((f) => ({ ...f, date_transfert: e.target.value }))} className="input mt-1" />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Quantité à transférer (kg)
+                <input required type="number" min="0.01" step="0.01" max={transfertForm.bac_source ? dispoBac(transfertForm.bac_source) : undefined} value={transfertForm.quantite_kg} onChange={(e) => setTransfertForm((f) => ({ ...f, quantite_kg: e.target.value }))} className="input mt-1" placeholder="Ex. 5.00" />
+              </label>
+            </div>
+            {transfertForm.bac_source && transfertForm.bac_destination && Number(transfertForm.quantite_kg) > 0 && (
+              <div className="px-3 py-2.5 bg-ocean-50 rounded-lg text-sm text-ocean-700">
+                Bac {transfertForm.bac_source} : <strong>{dispoBac(transfertForm.bac_source).toFixed(2)}</strong> → <strong>{(dispoBac(transfertForm.bac_source) - Number(transfertForm.quantite_kg)).toFixed(2)} kg</strong>
+                {' · '}Bac {transfertForm.bac_destination} : <strong>{dispoBac(transfertForm.bac_destination).toFixed(2)}</strong> → <strong>{(dispoBac(transfertForm.bac_destination) + Number(transfertForm.quantite_kg)).toFixed(2)} kg</strong>
+              </div>
+            )}
+            <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
+              <textarea maxLength={500} rows={3} value={transfertForm.commentaire} onChange={(e) => setTransfertForm((f) => ({ ...f, commentaire: e.target.value }))} className="input mt-1" placeholder="Motif du transfert…" />
+            </label>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Votre stock total ne change pas : seule la répartition entre vos bacs est modifiée. La quantité ne peut pas dépasser le stock disponible du bac à retirer.</p>
+            <button type="submit" disabled={busy} className="btn-primary w-full disabled:opacity-50">{busy ? 'Enregistrement…' : 'Confirmer le transfert'}</button>
+          </form>
+          <div className="card p-4">
+            <h3 className="font-semibold text-slate-800 mb-3">Historique des transferts</h3>
+            {transferts.length === 0 ? <p className="text-sm text-slate-400">Aucun transfert enregistré.</p> : (
+              <div className="overflow-x-auto"><table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2">Date</th><th>Transfert</th><th>Quantité</th><th>Commentaire</th><th className="text-center">Action</th></tr></thead>
+                <tbody>{transferts.map((t) => (
+                  <tr key={t.id} className="border-b last:border-0">
+                    <td className="py-2 whitespace-nowrap">{formatDateSafe(t.date_transfert)}</td>
+                    <td className="whitespace-nowrap">Bac {t.bac_source} → Bac {t.bac_destination}</td>
+                    <td className="font-semibold whitespace-nowrap">{fmt(t.quantite_kg, 2)} kg</td>
+                    <td>{t.commentaire || '—'}</td>
+                    <td className="text-center px-2"><button type="button" onClick={() => annulerTransfert(t)} title="Annuler ce transfert" className="text-slate-300 hover:text-red-500 text-xs">✕</button></td>
                   </tr>))}</tbody>
               </table></div>
             )}
