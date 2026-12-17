@@ -45,6 +45,12 @@ export default function AdminStocks() {
   const [retraits, setRetraits] = useState([]);
   const [retraitsLoading, setRetraitsLoading] = useState(false);
   const [retraitSuppressionId, setRetraitSuppressionId] = useState(null);
+  const jourIso = () => new Date().toISOString().split('T')[0];
+  const [transfertForm, setTransfertForm] = useState({ bac_source:'', bac_destination:'', quantite_kg:'', date_transfert: jourIso(), commentaire:'' });
+  const [transfertLoading, setTransfertLoading] = useState(false);
+  const [transferts, setTransferts] = useState([]);
+  const [transfertsLoading, setTransfertsLoading] = useState(false);
+  const [transfertSuppressionId, setTransfertSuppressionId] = useState(null);
 
   const charger = async () => {
     try {
@@ -61,6 +67,43 @@ export default function AdminStocks() {
       setBacsData({ bacs: [], par_type: [], totaux: {} });
       setDepots([]); setPrix([]);
     } finally { setLoading(false); }
+  };
+
+  const dispoBac = (n) => Number((bacsData?.bacs_resume || []).find(b => Number(b.bac_numero) === Number(n))?.kg_disponible_bac ?? 0);
+  const chargerTransferts = () => {
+    setTransfertsLoading(true);
+    return api.get('/stocks/transferts').then(r => setTransferts(Array.isArray(r.data) ? r.data : []))
+      .catch(e => show(e.response?.data?.message || 'Impossible de charger les transferts', 'error'))
+      .finally(() => setTransfertsLoading(false));
+  };
+  const effectuerTransfert = async (e) => {
+    e.preventDefault();
+    const kg = Number(transfertForm.quantite_kg);
+    if (!transfertForm.bac_source || !transfertForm.bac_destination) { show('Choisis le bac à retirer et le bac de destination.', 'error'); return; }
+    if (transfertForm.bac_source === transfertForm.bac_destination) { show('Les deux bacs doivent être différents.', 'error'); return; }
+    if (!Number.isFinite(kg) || kg <= 0) { show('La quantité doit être supérieure à 0 kg.', 'error'); return; }
+    if (kg > dispoBac(transfertForm.bac_source) + 0.0001) { show(`Stock insuffisant dans le bac ${transfertForm.bac_source} (${dispoBac(transfertForm.bac_source).toFixed(2)} kg disponibles).`, 'error'); return; }
+    setTransfertLoading(true);
+    try {
+      const r = await api.post('/stocks/transferts', { ...transfertForm, quantite_kg: kg });
+      show(r.data?.message || 'Transfert enregistré ✓', 'success');
+      setTransfertForm({ bac_source:'', bac_destination:'', quantite_kg:'', date_transfert: jourIso(), commentaire:'' });
+      await Promise.all([charger(), chargerTransferts()]);
+    } catch (err) {
+      show(err.response?.data?.message || 'Erreur lors du transfert.', 'error');
+    } finally { setTransfertLoading(false); }
+  };
+  const supprimerTransfert = async (t) => {
+    if (!t?.id || transfertSuppressionId) return;
+    if (!window.confirm(`Annuler ce transfert de ${Number(t.quantite_kg).toFixed(2)} kg (Bac ${t.bac_source} → Bac ${t.bac_destination}) ?\n\nLe stock reviendra dans le bac d'origine.`)) return;
+    setTransfertSuppressionId(t.id);
+    try {
+      const r = await api.delete(`/stocks/transferts/${t.id}`);
+      show(r.data?.message || 'Transfert annulé', 'success');
+      await Promise.all([charger(), chargerTransferts()]);
+    } catch (err) {
+      show(err.response?.data?.message || 'Impossible d’annuler ce transfert.', 'error');
+    } finally { setTransfertSuppressionId(null); }
   };
 
   const effectuerRetrait = async (e) => {
@@ -118,6 +161,7 @@ export default function AdminStocks() {
 
   useEffect(() => { charger(); }, []);
 
+  useEffect(() => { if (activeTab === 'transfert') chargerTransferts(); }, [activeTab]);
   // Charger les pertes uniquement quand l'onglet est actif
   useEffect(() => { if (activeTab === 'pertes') chargerPertes(); }, [activeTab]);
   useEffect(() => {
@@ -230,6 +274,7 @@ export default function AdminStocks() {
           { id:'prix',       label:'💰 Prix' },
           { id:'pertes',     label:'⚠️ Pertes' },
           { id:'retrait',    label:'📤 Retrait stock' },
+          { id:'transfert',  label:'🔁 Transfert' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)}
             className={`flex-1 py-2.5 text-xs font-medium transition min-w-[80px] ${activeTab === tab.id ? 'bg-ocean-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
@@ -267,7 +312,9 @@ export default function AdminStocks() {
                   </div>
                   <div className="p-3 space-y-2 min-h-[60px]">
                     {contenu.length === 0
-                      ? <p className="text-xs text-slate-400 italic text-center py-2">Bac vide</p>
+                      ? (kgRestantBac > 0.0001
+                        ? <p className="text-xs text-slate-500 italic text-center py-2">Stock reçu par transfert</p>
+                        : <p className="text-xs text-slate-400 italic text-center py-2">Bac vide</p>)
                       : contenu.map((b, i) => (
                         <div key={i} className="flex justify-between items-center text-xs">
                           <div>
@@ -284,6 +331,7 @@ export default function AdminStocks() {
                   </div>
                   <div className="px-3 pb-3 pt-2 border-t border-slate-100 space-y-1">
                     <div className="flex justify-between text-xs"><span className="text-slate-500">Valeur restante</span><strong className="text-green-700">{Math.round(kgRestantBac * 2500).toLocaleString('fr-FR')} FCFA</strong></div>
+                    {(Number(resumeBac[numBac]?.kg_transfere_in) > 0 || Number(resumeBac[numBac]?.kg_transfere_out) > 0) && <div className="flex justify-between text-xs"><span className="text-green-700">Reçus : +{Number(resumeBac[numBac]?.kg_transfere_in || 0).toFixed(1)} kg</span><span className="text-slate-500">Transférés : −{Number(resumeBac[numBac]?.kg_transfere_out || 0).toFixed(1)} kg</span></div>}
                     {(kgPerduBac > 0 || kgRetireBac > 0) && <div className="flex justify-between text-xs"><span className="text-red-600">Perdus : {kgPerduBac.toFixed(1)} kg</span><span className="text-amber-600">Retirés : {kgRetireBac.toFixed(1)} kg</span></div>}
                     {contenu.length > 0 && <div className="text-xs text-slate-400">Dernier dépôt : {formatDateSafe(contenu[0]?.dernier_depot, 'd MMM')} — {Number(contenu[0]?.dernier_depot_kg || 0).toFixed(1)} kg déposés</div>}
                   </div>
@@ -525,6 +573,65 @@ export default function AdminStocks() {
                   <td className="py-2">{formatDateSafe(r.date_retrait || r.created_at,'d MMM yy')}</td><td>Bac {r.bac_numero}</td>
                   <td className="font-semibold">{Number(r.quantite_kg).toFixed(2)} kg</td><td>{r.commentaire || '—'}</td><td>{r.retire_par_nom || '—'}</td>
                   <td className="text-center px-2"><button type="button" onClick={() => supprimerRetrait(r)} disabled={retraitSuppressionId === r.id} title="Supprimer ce retrait" aria-label={`Supprimer le retrait ${r.id}`} className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-white hover:bg-red-600 disabled:opacity-50 transition" >{retraitSuppressionId === r.id ? <span className="text-xs">…</span> : <span className="text-lg font-bold leading-none">×</span>}</button></td>
+                </tr>)}</tbody>
+              </table></div>}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'transfert' && (
+        <div className="space-y-4">
+          <form onSubmit={effectuerTransfert} className="card p-5 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-800">🔁 Transférer du stock d'un bac à un autre</h2>
+              <p className="text-sm text-slate-500 mt-1">Choisis le bac à retirer, le bac qui reçoit, la date, la quantité et un commentaire facultatif.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-slate-600">Bac à retirer
+                <select required value={transfertForm.bac_source} onChange={e=>setTransfertForm(f=>({...f,bac_source:e.target.value, bac_destination: f.bac_destination===e.target.value ? '' : f.bac_destination}))} className="input mt-1">
+                  <option value="">— Choisir un bac —</option>
+                  {[1,2,3,4,5,6,7].map(n => { const kg = dispoBac(n); return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Bac de destination
+                <select required value={transfertForm.bac_destination} onChange={e=>setTransfertForm(f=>({...f,bac_destination:e.target.value}))} className="input mt-1">
+                  <option value="">— Choisir un bac —</option>
+                  {[1,2,3,4,5,6,7].map(n => <option key={n} value={n} disabled={String(n)===transfertForm.bac_source}>Bac {n} · {dispoBac(n).toFixed(2)} kg actuellement</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Date du transfert
+                <input required type="date" value={transfertForm.date_transfert} onChange={e=>setTransfertForm(f=>({...f,date_transfert:e.target.value}))} className="input mt-1" />
+              </label>
+              <label className="block text-xs font-medium text-slate-600">Quantité à transférer (kg)
+                <input required type="number" min="0.01" step="0.01"
+                  max={transfertForm.bac_source ? dispoBac(transfertForm.bac_source) : undefined}
+                  value={transfertForm.quantite_kg} onChange={e=>setTransfertForm(f=>({...f,quantite_kg:e.target.value}))} className="input mt-1" placeholder="Ex. 5.00" />
+              </label>
+            </div>
+            {transfertForm.bac_source && transfertForm.bac_destination && Number(transfertForm.quantite_kg) > 0 && (
+              <div className="px-3 py-2.5 bg-ocean-50 rounded-lg text-sm text-ocean-700">
+                Bac {transfertForm.bac_source} : <strong>{dispoBac(transfertForm.bac_source).toFixed(2)}</strong> → <strong>{(dispoBac(transfertForm.bac_source) - Number(transfertForm.quantite_kg)).toFixed(2)} kg</strong>
+                {' · '}Bac {transfertForm.bac_destination} : <strong>{dispoBac(transfertForm.bac_destination).toFixed(2)}</strong> → <strong>{(dispoBac(transfertForm.bac_destination) + Number(transfertForm.quantite_kg)).toFixed(2)} kg</strong>
+              </div>
+            )}
+            <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
+              <textarea maxLength={500} rows={3} value={transfertForm.commentaire} onChange={e=>setTransfertForm(f=>({...f,commentaire:e.target.value}))} className="input mt-1" placeholder="Motif du transfert…" />
+            </label>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Le stock total ne change pas : seule la répartition entre les bacs est modifiée. La quantité est contrôlée par le serveur et ne peut pas dépasser le stock disponible du bac à retirer.</p>
+            <button type="submit" disabled={transfertLoading} className="btn-primary w-full disabled:opacity-50">{transfertLoading ? 'Enregistrement…' : 'Confirmer le transfert'}</button>
+          </form>
+          <div className="card p-4">
+            <h3 className="font-semibold text-slate-800 mb-3">Historique des transferts</h3>
+            {transfertsLoading ? <p className="text-sm text-slate-400">Chargement…</p> :
+              transferts.length === 0 ? <p className="text-sm text-slate-400">Aucun transfert enregistré.</p> :
+              <div className="overflow-x-auto"><table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2">Date</th><th>Transfert</th><th>Quantité</th><th>Commentaire</th><th>Effectué par</th><th className="text-center">Action</th></tr></thead>
+                <tbody>{transferts.map(t=><tr key={t.id} className="border-b last:border-0">
+                  <td className="py-2 whitespace-nowrap">{formatDateSafe(t.date_transfert || t.created_at,'d MMM yy')}</td>
+                  <td className="whitespace-nowrap">Bac {t.bac_source} → Bac {t.bac_destination}</td>
+                  <td className="font-semibold whitespace-nowrap">{Number(t.quantite_kg).toFixed(2)} kg</td>
+                  <td>{t.commentaire || '—'}</td><td>{t.effectue_par_nom || '—'}</td>
+                  <td className="text-center px-2"><button type="button" onClick={() => supprimerTransfert(t)} disabled={transfertSuppressionId === t.id} title="Annuler ce transfert" aria-label={`Annuler le transfert ${t.id}`} className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-500 hover:text-white hover:bg-red-600 disabled:opacity-50 transition">{transfertSuppressionId === t.id ? '…' : '✕'}</button></td>
                 </tr>)}</tbody>
               </table></div>}
           </div>
