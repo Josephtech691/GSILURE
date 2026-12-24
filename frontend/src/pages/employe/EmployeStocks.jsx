@@ -102,7 +102,6 @@ export default function EmployeStocks() {
     if (!transfertForm.bac_source || !transfertForm.bac_destination) return show('Choisis le bac à retirer et le bac de destination.', 'error');
     if (transfertForm.bac_source === transfertForm.bac_destination) return show('Les deux bacs doivent être différents.', 'error');
     if (!Number.isFinite(kg) || kg <= 0) return show('La quantité doit être supérieure à 0 kg.', 'error');
-    if (kg > dispoBac(transfertForm.bac_source) + 0.0005) return show(`Stock insuffisant dans le bac ${transfertForm.bac_source} (${dispoBac(transfertForm.bac_source).toFixed(2)} kg disponibles).`, 'error');
     if (await envoyer(() => api.post('/stocks-employe/transferts', { ...transfertForm, quantite_kg: kg }), 'Transfert enregistré'))
       setTransfertForm({ bac_source: '', bac_destination: '', quantite_kg: '', date_transfert: aujourdhui(), commentaire: '' });
   };
@@ -189,7 +188,7 @@ export default function EmployeStocks() {
                 <div key={numBac} className="card overflow-hidden">
                   <div className={`px-4 py-2.5 flex items-center justify-between ${COULEURS_BAC[numBac - 1]}`}>
                     <span className="font-bold text-sm">Bac {numBac}</span>
-                    <span className="text-right text-xs font-medium">{kgRestant.toFixed(1)} kg restants<br /><strong>{valeur.toLocaleString('fr-FR')} FCFA</strong></span>
+                    <span className={`text-right text-xs font-medium ${kgRestant < -0.0001 ? 'text-red-600' : ''}`}>{kgRestant.toFixed(1)} kg restants<br /><strong>{valeur.toLocaleString('fr-FR')} FCFA</strong></span>
                   </div>
                   <div className="p-3 space-y-2 min-h-[60px]">
                     {contenu.length === 0
@@ -427,7 +426,7 @@ export default function EmployeStocks() {
               <label className="block text-xs font-medium text-slate-600">Bac concerné
                 <select required value={retraitForm.bac_numero} onChange={(e) => setRetraitForm((f) => ({ ...f, bac_numero: e.target.value }))} className="input mt-1">
                   <option value="">— Choisir un bac —</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((n) => { const kg = Number(resumeBac[n]?.kg_disponible_bac || 0); return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg restants</option>; })}
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => { const kg = Number(resumeBac[n]?.kg_disponible_bac || 0); return <option key={n} value={n}>Bac {n} · {kg.toFixed(2)} kg restants</option>; })}
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-600">Date du retrait
@@ -440,7 +439,7 @@ export default function EmployeStocks() {
             <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
               <textarea maxLength={500} rows={3} value={retraitForm.commentaire} onChange={(e) => setRetraitForm((f) => ({ ...f, commentaire: e.target.value }))} className="input mt-1" placeholder="Motif du retrait…" />
             </label>
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">La quantité est contrôlée par le serveur. Un retrait supérieur au stock disponible sera refusé.</p>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Si la quantité dépasse le stock du bac, il passera en négatif (affiché avec un signe −).</p>
             <button type="submit" disabled={busy} className="btn-primary w-full disabled:opacity-50">{busy ? 'Enregistrement…' : 'Confirmer le retrait'}</button>
           </form>
           <div className="card p-4">
@@ -472,7 +471,7 @@ export default function EmployeStocks() {
               <label className="block text-xs font-medium text-slate-600">Bac à retirer
                 <select required value={transfertForm.bac_source} onChange={(e) => setTransfertForm((f) => ({ ...f, bac_source: e.target.value, bac_destination: f.bac_destination === e.target.value ? '' : f.bac_destination }))} className="input mt-1">
                   <option value="">— Choisir un bac —</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((n) => { const kg = dispoBac(n); return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => { const kg = dispoBac(n); return <option key={n} value={n}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-600">Bac de destination
@@ -485,7 +484,7 @@ export default function EmployeStocks() {
                 <input required type="date" value={transfertForm.date_transfert} onChange={(e) => setTransfertForm((f) => ({ ...f, date_transfert: e.target.value }))} className="input mt-1" />
               </label>
               <label className="block text-xs font-medium text-slate-600">Quantité à transférer (kg)
-                <input required type="number" min="0.01" step="0.01" max={transfertForm.bac_source ? dispoBac(transfertForm.bac_source) : undefined} value={transfertForm.quantite_kg} onChange={(e) => setTransfertForm((f) => ({ ...f, quantite_kg: e.target.value }))} className="input mt-1" placeholder="Ex. 5.00" />
+                <input required type="number" min="0.01" step="0.01" value={transfertForm.quantite_kg} onChange={(e) => setTransfertForm((f) => ({ ...f, quantite_kg: e.target.value }))} className="input mt-1" placeholder="Ex. 5.00" />
               </label>
             </div>
             {transfertForm.bac_source && transfertForm.bac_destination && Number(transfertForm.quantite_kg) > 0 && (
@@ -497,7 +496,7 @@ export default function EmployeStocks() {
             <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
               <textarea maxLength={500} rows={3} value={transfertForm.commentaire} onChange={(e) => setTransfertForm((f) => ({ ...f, commentaire: e.target.value }))} className="input mt-1" placeholder="Motif du transfert…" />
             </label>
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Votre stock total ne change pas : seule la répartition entre vos bacs est modifiée. La quantité ne peut pas dépasser le stock disponible du bac à retirer.</p>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Votre stock total ne change pas : seule la répartition entre vos bacs est modifiée. Si la quantité dépasse le stock du bac à retirer, ce bac passera en négatif.</p>
             <button type="submit" disabled={busy} className="btn-primary w-full disabled:opacity-50">{busy ? 'Enregistrement…' : 'Confirmer le transfert'}</button>
           </form>
           <div className="card p-4">
