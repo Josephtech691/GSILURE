@@ -498,7 +498,7 @@ export default function AdminDashboard() {
       parseFloat(emp.total_retraits||0);
     const caisseNette =
       caisseBrute - parseFloat(emp.total_verse_patron||0);
-    return total + Math.max(0, caisseNette);
+    return total + caisseNette;
   }, 0);
 
   // Calcul argent retiré depuis dataRetire
@@ -751,7 +751,7 @@ export default function AdminDashboard() {
                     Retraits divers : -{parseInt(periodeActive ? emp.periode_retraits : emp.total_retraits).toLocaleString('fr')} F</p>}
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-water-700">{parseInt(Math.max(0,casseNette)).toLocaleString('fr')} FCFA</p>
+                  <p className={`text-sm font-bold ${casseNette < 0 ? 'text-red-600' : 'text-water-700'}`}>{parseInt(casseNette).toLocaleString('fr')} FCFA</p>
                   <p className="text-xs text-slate-400">en caisse</p>
                 </div>
               </div>

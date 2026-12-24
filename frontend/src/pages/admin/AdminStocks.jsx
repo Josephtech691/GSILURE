@@ -45,6 +45,7 @@ export default function AdminStocks() {
   const [retraits, setRetraits] = useState([]);
   const [retraitsLoading, setRetraitsLoading] = useState(false);
   const [retraitSuppressionId, setRetraitSuppressionId] = useState(null);
+  const [voirTout, setVoirTout] = useState(false);
   const jourIso = () => new Date().toISOString().split('T')[0];
   const [transfertForm, setTransfertForm] = useState({ bac_source:'', bac_destination:'', quantite_kg:'', date_transfert: jourIso(), commentaire:'' });
   const [transfertLoading, setTransfertLoading] = useState(false);
@@ -82,7 +83,6 @@ export default function AdminStocks() {
     if (!transfertForm.bac_source || !transfertForm.bac_destination) { show('Choisis le bac à retirer et le bac de destination.', 'error'); return; }
     if (transfertForm.bac_source === transfertForm.bac_destination) { show('Les deux bacs doivent être différents.', 'error'); return; }
     if (!Number.isFinite(kg) || kg <= 0) { show('La quantité doit être supérieure à 0 kg.', 'error'); return; }
-    if (kg > dispoBac(transfertForm.bac_source) + 0.0001) { show(`Stock insuffisant dans le bac ${transfertForm.bac_source} (${dispoBac(transfertForm.bac_source).toFixed(2)} kg disponibles).`, 'error'); return; }
     setTransfertLoading(true);
     try {
       const r = await api.post('/stocks/transferts', { ...transfertForm, quantite_kg: kg });
@@ -109,15 +109,10 @@ export default function AdminStocks() {
   const effectuerRetrait = async (e) => {
     e.preventDefault();
     const quantite = Number(retraitForm.quantite_kg);
-    const bacStock = (bacsData?.bacs || []).find(b => Number(b.bac_numero) === Number(retraitForm.bac_numero));
-    const disponibleBac = Number(bacStock?.kg_disponible_bac ?? 0);
-    const disponibleGlobal = Number(bacsData?.totaux?.reste_kg ?? 0);
     if (!retraitForm.bac_numero || !Number.isFinite(quantite) || quantite <= 0) {
       show('Choisis un bac et indique une quantité valide.', 'error'); return;
     }
-    if (quantite > disponibleBac + 0.0001 || quantite > disponibleGlobal + 0.0001) {
-      show(`Quantité supérieure au stock restant. Disponible dans ce bac : ${Math.min(disponibleBac, disponibleGlobal).toFixed(2)} kg.`, 'error'); return;
-    }
+    // Aucun blocage : si la quantité dépasse le stock du bac, il passera simplement en négatif.
     setRetraitLoading(true);
     try {
       const r = await api.post('/stocks/retraits', { ...retraitForm, quantite_kg: quantite });
@@ -243,13 +238,19 @@ export default function AdminStocks() {
     <div className="max-w-4xl space-y-5">
       <ToastDisplay toast={toast} />
 
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Stocks & Bacs</h1>
-        <p className="text-sm text-slate-500">Gestion des 7 bacs de stockage</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Stocks & Bacs</h1>
+          <p className="text-sm text-slate-500">Gestion des 7 bacs de stockage</p>
+        </div>
+        <button type="button" onClick={() => setVoirTout(v => !v)} aria-pressed={voirTout}
+          className="shrink-0 rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          {voirTout ? '🙈 Masquer' : '👁️ Voir tout'}
+        </button>
       </div>
 
-      {/* Totaux */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+      {/* Totaux : visibles uniquement après un clic sur « Voir tout » (jamais conservés après actualisation) */}
+      {voirTout && <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         {[
           { label:'Kg achetés total', value:`${parseFloat(totaux.total_kg_achete||0).toFixed(1)} kg`, cls:'text-ocean-700 bg-ocean-50' },
           { label:'Kg vendus total',  value:`${parseFloat(totaux.total_kg_vendu||0).toFixed(1)} kg`,  cls:'text-water-700 bg-water-50' },
@@ -263,7 +264,7 @@ export default function AdminStocks() {
             <p className="text-xl font-bold">{s.value}</p>
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* Tabs */}
       <div className="flex rounded-xl border border-slate-200 overflow-hidden bg-white flex-wrap">
@@ -271,10 +272,10 @@ export default function AdminStocks() {
           { id:'bacs',       label:'🐟 Vue par bacs' },
           { id:'depot',      label:'📦 Nouveau dépôt' },
           { id:'historique', label:'📋 Historique' },
-          { id:'prix',       label:'💰 Prix' },
-          { id:'pertes',     label:'⚠️ Pertes' },
           { id:'retrait',    label:'📤 Retrait stock' },
           { id:'transfert',  label:'🔁 Transfert' },
+          { id:'pertes',     label:'⚠️ Pertes' },
+          { id:'prix',       label:'💰 Prix' },
         ].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)}
             className={`flex-1 py-2.5 text-xs font-medium transition min-w-[80px] ${activeTab === tab.id ? 'bg-ocean-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
@@ -286,7 +287,7 @@ export default function AdminStocks() {
       {/* ─── VUE BACS ─── */}
       {activeTab === 'bacs' && (
         <div>
-          {Math.abs(ecartKg) >= 0.05 && (
+          {voirTout && Math.abs(ecartKg) >= 0.05 && (
             <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3">
               ⚠️ Somme des bacs : <strong>{Number(totaux.somme_bacs_kg || 0).toFixed(1)} kg</strong> — Stock global : <strong>{Number(totaux.reste_kg || 0).toFixed(1)} kg</strong>.
               Écart de <strong>{ecartKg.toFixed(1)} kg</strong> :
@@ -308,7 +309,7 @@ export default function AdminStocks() {
                 <div key={numBac} className="card overflow-hidden">
                   <div className={`px-4 py-2.5 flex items-center justify-between ${cls}`}>
                     <span className="font-bold text-sm">Bac {numBac}</span>
-                    <span className="text-right text-xs font-medium">{kgRestantBac.toFixed(1)} kg restants<br/><strong>{Math.round(kgRestantBac * 2500).toLocaleString('fr-FR')} FCFA</strong></span>
+                    <span className={`text-right text-xs font-medium ${kgRestantBac < -0.0001 ? 'text-red-600' : ''}`}>{kgRestantBac.toFixed(1)} kg restants<br/><strong>{Math.round(kgRestantBac * 2500).toLocaleString('fr-FR')} FCFA</strong></span>
                   </div>
                   <div className="p-3 space-y-2 min-h-[60px]">
                     {contenu.length === 0
@@ -542,9 +543,8 @@ export default function AdminStocks() {
                 <select required value={retraitForm.bac_numero} onChange={e=>setRetraitForm(f=>({...f,bac_numero:e.target.value}))} className="input mt-1">
                   <option value="">— Choisir un bac —</option>
                   {[1,2,3,4,5,6,7].map(n => {
-                    const bac = (bacsData?.bacs || []).find(b=>Number(b.bac_numero)===n);
-                    const kg = Number(bac?.kg_disponible_bac ?? 0);
-                    return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg restants</option>;
+                    const kg = dispoBac(n);
+                    return <option key={n} value={n}>Bac {n} · {kg.toFixed(2)} kg restants</option>;
                   })}
                 </select>
               </label>
@@ -553,14 +553,13 @@ export default function AdminStocks() {
               </label>
               <label className="block text-xs font-medium text-slate-600">Quantité à retirer (kg)
                 <input required type="number" min="0.01" step="0.01"
-                  max={(() => { const b=(bacsData?.bacs||[]).find(x=>Number(x.bac_numero)===Number(retraitForm.bac_numero)); return b ? Math.min(Number(b.kg_disponible_bac||0),Number(bacsData?.totaux?.reste_kg||0)) : undefined; })()}
                   value={retraitForm.quantite_kg} onChange={e=>setRetraitForm(f=>({...f,quantite_kg:e.target.value}))} className="input mt-1" placeholder="Ex. 5.00" />
               </label>
             </div>
             <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
               <textarea maxLength={500} rows={3} value={retraitForm.commentaire} onChange={e=>setRetraitForm(f=>({...f,commentaire:e.target.value}))} className="input mt-1" placeholder="Motif du retrait…" />
             </label>
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">La quantité est contrôlée par le serveur. Un retrait supérieur au stock disponible sera refusé.</p>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Si la quantité dépasse le stock du bac, il passera en négatif (le montant s'affichera avec un signe −).</p>
             <button type="submit" disabled={retraitLoading} className="btn-primary w-full disabled:opacity-50">{retraitLoading ? 'Enregistrement…' : 'Confirmer le retrait'}</button>
           </form>
           <div className="card p-4">
@@ -590,7 +589,7 @@ export default function AdminStocks() {
               <label className="block text-xs font-medium text-slate-600">Bac à retirer
                 <select required value={transfertForm.bac_source} onChange={e=>setTransfertForm(f=>({...f,bac_source:e.target.value, bac_destination: f.bac_destination===e.target.value ? '' : f.bac_destination}))} className="input mt-1">
                   <option value="">— Choisir un bac —</option>
-                  {[1,2,3,4,5,6,7].map(n => { const kg = dispoBac(n); return <option key={n} value={n} disabled={kg <= 0}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
+                  {[1,2,3,4,5,6,7].map(n => { const kg = dispoBac(n); return <option key={n} value={n}>Bac {n} · {kg.toFixed(2)} kg disponibles</option>; })}
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-600">Bac de destination
@@ -604,7 +603,6 @@ export default function AdminStocks() {
               </label>
               <label className="block text-xs font-medium text-slate-600">Quantité à transférer (kg)
                 <input required type="number" min="0.01" step="0.01"
-                  max={transfertForm.bac_source ? dispoBac(transfertForm.bac_source) : undefined}
                   value={transfertForm.quantite_kg} onChange={e=>setTransfertForm(f=>({...f,quantite_kg:e.target.value}))} className="input mt-1" placeholder="Ex. 5.00" />
               </label>
             </div>
@@ -617,7 +615,7 @@ export default function AdminStocks() {
             <label className="block text-xs font-medium text-slate-600">Commentaire (facultatif)
               <textarea maxLength={500} rows={3} value={transfertForm.commentaire} onChange={e=>setTransfertForm(f=>({...f,commentaire:e.target.value}))} className="input mt-1" placeholder="Motif du transfert…" />
             </label>
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Le stock total ne change pas : seule la répartition entre les bacs est modifiée. La quantité est contrôlée par le serveur et ne peut pas dépasser le stock disponible du bac à retirer.</p>
+            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3">Le stock total ne change pas : seule la répartition entre les bacs est modifiée. Si la quantité dépasse le stock du bac à retirer, ce bac passera en négatif.</p>
             <button type="submit" disabled={transfertLoading} className="btn-primary w-full disabled:opacity-50">{transfertLoading ? 'Enregistrement…' : 'Confirmer le transfert'}</button>
           </form>
           <div className="card p-4">

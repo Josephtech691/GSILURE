@@ -19,6 +19,11 @@ export default function AdminCaisse() {
   const [dateOperation, setDateOperation] = useState(new Date().toISOString().slice(0,10));
   const [filters, setFilters] = useState({ date_debut: '', date_fin: '', type: '', employe_id: '' });
   const [search, setSearch] = useState('');
+  // Affichage simplifié par défaut : seulement la caisse totale + l'historique des retraits, ajouts et versements.
+  // « Voir tout » n'est jamais conservé : il repasse en mode masqué à chaque actualisation de la page.
+  const [voirTout, setVoirTout] = useState(false);
+  const [historiqueSimple, setHistoriqueSimple] = useState([]);
+  const [simpleLoading, setSimpleLoading] = useState(true);
 
   const chargerResume = async () => {
     try {
@@ -40,8 +45,18 @@ export default function AdminCaisse() {
     } finally { setHistoryLoading(false); }
   };
 
-  useEffect(() => { chargerResume(); }, []);
-  useEffect(() => { chargerHistorique(); }, [filters.date_debut, filters.date_fin, filters.type, filters.employe_id]);
+  const chargerHistoriqueSimple = async () => {
+    setSimpleLoading(true);
+    try {
+      const r = await api.get('/caisse/historique', { params: { sans_ventes: 1, limit: 300 } });
+      setHistoriqueSimple(Array.isArray(r.data) ? r.data : []);
+    } catch (e) {
+      show(e.response?.data?.message || 'Impossible de charger l’historique.', 'error');
+    } finally { setSimpleLoading(false); }
+  };
+
+  useEffect(() => { chargerResume(); chargerHistoriqueSimple(); }, []);
+  useEffect(() => { if (voirTout) chargerHistorique(); }, [voirTout, filters.date_debut, filters.date_fin, filters.type, filters.employe_id]);
 
   const selectedEmployee = resume.employes.find(e => e.employe_id === employeId);
   const total = Number(montant || 0);
@@ -56,7 +71,6 @@ export default function AdminCaisse() {
     e.preventDefault();
     if (portee === 'employe' && !employeId) return show('Sélectionnez un employé.', 'error');
     if (!Number.isFinite(total) || total <= 0) return show('Saisissez un montant valide.', 'error');
-    if (total > availableForWithdrawal) return show('Le montant dépasse la caisse disponible.', 'error');
     if (!commentaire.trim()) return show('Ajoutez un motif au retrait.', 'error');
     const cible = portee === 'employe' ? selectedEmployee?.employe_nom : 'tous les employés';
     if (!window.confirm(`Confirmer le retrait de ${money(total)} depuis ${cible} ? ${portee === 'globale' ? 'Le montant sera réparti également entre les employés.' : ''}`)) return;
@@ -68,7 +82,7 @@ export default function AdminCaisse() {
       });
       show(r.data?.message || 'Retrait enregistré.', 'success');
       setMontant(''); setCommentaire('');
-      await Promise.all([chargerResume(), chargerHistorique()]);
+      await Promise.all([chargerResume(), chargerHistoriqueSimple(), ...(voirTout ? [chargerHistorique()] : [])]);
     } catch (err) {
       show(err.response?.data?.message || 'Impossible d’effectuer le retrait.', 'error');
     } finally { setSaving(false); }
@@ -79,8 +93,43 @@ export default function AdminCaisse() {
     <ToastDisplay toast={toast} />
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-slate-800">Gestion de la caisse</h1><p className="text-sm text-slate-500 mt-1">Suivi des entrées, sorties, soldes des employés et retraits administrateur.</p></div>
-      <button onClick={() => { setLoading(true); Promise.all([chargerResume(), chargerHistorique()]); }} className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Actualiser</button>
+      <div className="flex gap-2"><button type="button" onClick={() => setVoirTout(v => !v)} aria-pressed={voirTout} className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{voirTout ? '🙈 Masquer' : '👁️ Voir tout'}</button><button onClick={() => { setLoading(true); Promise.all([chargerResume(), chargerHistoriqueSimple(), ...(voirTout ? [chargerHistorique()] : [])]); }} className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">↻ Actualiser</button></div>
     </div>
+
+    {/* ═══ CAISSE TOTALE (même présentation que le tableau de bord) ═══ */}
+    <div className="card p-5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-600 uppercase tracking-wide">💰 Caisse totale</h2>
+          <p className="text-xs text-slate-400 mt-0.5">Somme des caisses détenues par tous les employés</p>
+        </div>
+        <p className={`text-3xl font-bold ${Number(t.solde || 0) < 0 ? 'text-red-600' : 'text-water-700'}`}>
+          {loading ? '…' : `${parseInt(t.solde || 0).toLocaleString('fr')} F`}
+        </p>
+      </div>
+    </div>
+
+    {!voirTout && <section className="card p-4 sm:p-5 space-y-3">
+      <div>
+        <h2 className="font-bold text-slate-800 text-lg">Historique des retraits, ajouts et versements</h2>
+        <p className="text-xs text-slate-500 mt-1">Opérations approuvées. Cliquez sur « Voir tout » pour afficher le détail complet de la caisse.</p>
+      </div>
+      {simpleLoading ? <p className="py-6 text-center text-sm text-slate-500">Chargement…</p>
+        : historiqueSimple.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Aucune opération approuvée.</p>
+        : <div className="divide-y divide-slate-100">
+            {historiqueSimple.map((h, i) => (
+              <div key={`${h.reference}-${i}`} className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-slate-400">{dateLabel(h.date_operation)} · {h.employe_nom || '—'}</p>
+                  <p className="text-sm text-slate-700 break-words"><span className={`mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${h.sens === 'entree' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{h.categorie}</span>{h.commentaire || '—'}</p>
+                </div>
+                <p className={`shrink-0 text-sm font-bold whitespace-nowrap ${h.sens === 'entree' ? 'text-green-700' : 'text-red-600'}`}>{h.sens === 'entree' ? '+' : '−'}{money(h.montant)}</p>
+              </div>
+            ))}
+          </div>}
+    </section>}
+
+    {voirTout && <>
 
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
       <Stat label="Solde global disponible" value={money(t.solde)} detail="Somme des caisses individuelles" tone="green" />
@@ -118,15 +167,15 @@ export default function AdminCaisse() {
             {portee==='globale' && <p>Part estimée par employé : <strong>{money(partEgale)}</strong> ({resume.employes.length} employés). La répartition exacte est calculée au centime côté serveur.</p>}
             {portee==='employe' && selectedEmployee && <p>Solde après retrait estimé : <strong>{money(Number(selectedEmployee.solde)-total)}</strong></p>}
           </div>
-          <button disabled={saving || loading || !montant || total<=0 || total>availableForWithdrawal || (portee==='employe' && !employeId)} className="btn-primary disabled:opacity-50">{saving?'Enregistrement…':'Confirmer le retrait'}</button>
+          <button disabled={saving || loading || !montant || total<=0 || (portee==='employe' && !employeId)} className="btn-primary disabled:opacity-50">{saving?'Enregistrement…':'Confirmer le retrait'}</button>
         </div>
       </form>
-      <p className="text-[11px] text-slate-500">Sécurité : un retrait global est refusé si l'un des employés ne dispose pas d'une caisse suffisante pour supporter sa part égale. Aucun solde ne peut devenir négatif à la suite de cette opération.</p>
+      <p className="text-[11px] text-slate-500">Si le montant dépasse la caisse disponible, la caisse concernée passe en négatif (affichée avec un signe −).</p>
     </section>
 
     <section className="card p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-2"><div><h2 className="font-bold text-slate-800 text-lg">Soldes par employé</h2><p className="text-xs text-slate-500">Détail des calculs de chaque caisse.</p></div><span className="text-xs text-slate-500">{resume.employes.length} compte(s)</span></div>
-      {loading ? <p className="py-6 text-center text-sm text-slate-500">Chargement…</p> : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[680px]"><thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-3">Employé</th><th className="py-2 pr-3 text-right">Ventes</th><th className="py-2 pr-3 text-right">Ajouts</th><th className="py-2 pr-3 text-right">Retraits</th><th className="py-2 pr-3 text-right">Versements</th><th className="py-2 text-right">Solde disponible</th></tr></thead><tbody className="divide-y">{resume.employes.map(emp=><tr key={emp.employe_id}><td className="py-3 pr-3 font-semibold text-slate-700">{emp.employe_nom}</td><td className="py-3 pr-3 text-right">{money(emp.ventes)}</td><td className="py-3 pr-3 text-right text-green-700">+{money(emp.ajouts)}</td><td className="py-3 pr-3 text-right text-red-600">−{money(emp.retraits)}</td><td className="py-3 pr-3 text-right text-purple-700">−{money(emp.versements)}</td><td className="py-3 text-right font-bold">{money(emp.solde)}</td></tr>)}</tbody></table>{resume.employes.length===0&&<p className="py-5 text-center text-sm text-slate-500">Aucun employé actif avec une caisse.</p>}</div>}
+      {loading ? <p className="py-6 text-center text-sm text-slate-500">Chargement…</p> : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[680px]"><thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-3">Employé</th><th className="py-2 pr-3 text-right">Ventes</th><th className="py-2 pr-3 text-right">Ajouts</th><th className="py-2 pr-3 text-right">Retraits</th><th className="py-2 pr-3 text-right">Versements</th><th className="py-2 text-right">Solde disponible</th></tr></thead><tbody className="divide-y">{resume.employes.map(emp=><tr key={emp.employe_id}><td className="py-3 pr-3 font-semibold text-slate-700">{emp.employe_nom}</td><td className="py-3 pr-3 text-right">{money(emp.ventes)}</td><td className="py-3 pr-3 text-right text-green-700">+{money(emp.ajouts)}</td><td className="py-3 pr-3 text-right text-red-600">−{money(emp.retraits)}</td><td className="py-3 pr-3 text-right text-purple-700">−{money(emp.versements)}</td><td className={`py-3 text-right font-bold ${Number(emp.solde) < 0 ? 'text-red-600' : ''}`}>{money(emp.solde)}</td></tr>)}</tbody></table>{resume.employes.length===0&&<p className="py-5 text-center text-sm text-slate-500">Aucun employé actif avec une caisse.</p>}</div>}
     </section>
 
     <section className="card p-4 sm:p-5 space-y-4">
@@ -144,6 +193,7 @@ export default function AdminCaisse() {
       </tbody></table></div>
       <p className="text-[11px] text-slate-400">Les historiques affichent jusqu’à 300 opérations par défaut (maximum 1 000). Les filtres de date et d’employé permettent de retrouver les mouvements.</p>
     </section>
+    </>}
   </div>;
 }
 
