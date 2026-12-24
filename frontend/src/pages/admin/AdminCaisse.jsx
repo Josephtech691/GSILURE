@@ -48,7 +48,7 @@ export default function AdminCaisse() {
   const chargerHistoriqueSimple = async () => {
     setSimpleLoading(true);
     try {
-      const r = await api.get('/caisse/historique', { params: { sans_ventes: 1, limit: 300 } });
+      const r = await api.get('/caisse/historique', { params: { approuve_admin: 1, limit: 300 } });
       setHistoriqueSimple(Array.isArray(r.data) ? r.data : []);
     } catch (e) {
       show(e.response?.data?.message || 'Impossible de charger l’historique.', 'error');
@@ -112,10 +112,10 @@ export default function AdminCaisse() {
     {!voirTout && <section className="card p-4 sm:p-5 space-y-3">
       <div>
         <h2 className="font-bold text-slate-800 text-lg">Historique des retraits, ajouts et versements</h2>
-        <p className="text-xs text-slate-500 mt-1">Opérations approuvées. Cliquez sur « Voir tout » pour afficher le détail complet de la caisse.</p>
+        <p className="text-xs text-slate-500 mt-1">Uniquement les opérations que vous avez approuvées vous-même. Cliquez sur « Voir tout » pour le détail complet de la caisse.</p>
       </div>
       {simpleLoading ? <p className="py-6 text-center text-sm text-slate-500">Chargement…</p>
-        : historiqueSimple.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Aucune opération approuvée.</p>
+        : historiqueSimple.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Aucune opération approuvée par vous.</p>
         : <div className="divide-y divide-slate-100">
             {historiqueSimple.map((h, i) => (
               <div key={`${h.reference}-${i}`} className="flex items-start justify-between gap-3 py-3">
