@@ -73,6 +73,147 @@ function AnneeSelect({ value, onChange }) {
   );
 }
 
+
+// ───────────────────────────────────────────────────────────────────────────
+// Bloc « Chiffre d'affaires » / « Argent retiré » : un type au choix + une période au choix
+//   période créée · période sélectionnée (début → fin) · mois · année
+// ───────────────────────────────────────────────────────────────────────────
+const TYPES_FINANCE = {
+  ca: {
+    titre: "Chiffre d'affaires", defaut: 'ventes',
+    options: [
+      { val: 'ventes', label: 'Revenu des ventes' },
+      { val: 'ajouts_employes', label: "Transfert d'ajout entre employés" },
+      { val: 'ajouts_patron', label: "Transfert d'ajout entre employés et patron" },
+      { val: 'total', label: 'CA total' },
+    ],
+  },
+  retire: {
+    titre: 'Argent retiré', defaut: 'total',
+    options: [
+      { val: 'patron', label: 'Argent retiré par le patron' },
+      { val: 'employes', label: 'Argent retiré entre employés' },
+      { val: 'total', label: 'Argent retiré total' },
+    ],
+  },
+};
+const fmtF = (n) => `${Math.round(Number(n || 0)).toLocaleString('fr')} F`;
+const dernierJourMois = (annee, mois) => String(new Date(Date.UTC(Number(annee), Number(mois), 0)).getUTCDate()).padStart(2, '0');
+
+function BlocFinance({ kind, periodes = [], periodeActive, periodeSelectionnee, stockTypes = [] }) {
+  const cfg = TYPES_FINANCE[kind];
+  const [sousType, setSousType] = useState(cfg.defaut);
+  const [mode, setMode] = useState(periodeActive && periodeSelectionnee ? 'periode' : 'mois');
+  const [periodeId, setPeriodeId] = useState(periodeSelectionnee?.id || '');
+  const [debut, setDebut] = useState(`${moisStr()}-01`);
+  const [fin, setFin] = useState(todayStr());
+  const [mois, setMois] = useState(moisStr());
+  const [annee, setAnnee] = useState(String(new Date().getFullYear()));
+  const [stock, setStock] = useState('');
+  const [data, setData] = useState(null);
+  const [erreur, setErreur] = useState('');
+  const [chargement, setChargement] = useState(true);
+
+  useEffect(() => { if (!periodeId && periodes.length) setPeriodeId(periodeSelectionnee?.id || periodes[0].id); }, [periodes, periodeSelectionnee]);
+
+  // Bornes de la période choisie
+  let d1 = null; let d2 = null;
+  if (mode === 'periode') {
+    const p = periodes.find(x => String(x.id) === String(periodeId));
+    if (p) { d1 = String(p.date_debut).slice(0, 10); d2 = p.date_fin ? String(p.date_fin).slice(0, 10) : todayStr(); }
+  } else if (mode === 'dates') { d1 = debut; d2 = fin; }
+  else if (mode === 'mois') { const [y, m] = mois.split('-'); d1 = `${y}-${m}-01`; d2 = `${y}-${m}-${dernierJourMois(y, m)}`; }
+  else if (mode === 'annee') { d1 = `${annee}-01-01`; d2 = `${annee}-12-31`; }
+
+  const periodeInvalide = !d1 || !d2 || d1 > d2;
+  useEffect(() => {
+    if (periodeInvalide) { setData(null); setErreur(!d1 || !d2 ? '' : 'La date de début doit précéder la date de fin.'); setChargement(false); return; }
+    let annule = false;
+    setChargement(true); setErreur('');
+    const params = new URLSearchParams({ debut: d1, fin: d2 });
+    if (kind === 'ca' && sousType === 'ventes' && stock) params.append('type_stock', stock);
+    api.get(`/ventes/synthese-caisse?${params}`)
+      .then(r => { if (!annule) setData(r.data); })
+      .catch(e => { if (!annule) { setData(null); setErreur(e.response?.data?.message || 'Chargement impossible.'); } })
+      .finally(() => { if (!annule) setChargement(false); });
+    return () => { annule = true; };
+  }, [d1, d2, sousType, stock, kind]);
+
+  const valeur = (() => {
+    if (!data) return 0;
+    if (kind === 'ca') return { ventes: data.revenu_ventes, ajouts_employes: data.ajouts_entre_employes, ajouts_patron: data.ajouts_employes_patron, total: data.ca_total }[sousType];
+    return { patron: data.retire_par_patron, employes: data.retire_entre_employes, total: data.retire_total }[sousType];
+  })();
+  const couleur = kind === 'ca' ? 'text-water-700' : 'text-ocean-700';
+  const fond = kind === 'ca' ? 'bg-water-50 border-water-100' : 'bg-ocean-50 border-ocean-100';
+  const sel = 'text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-ocean-400';
+  const ligne = (label, v, signe = '') => (Number(v) !== 0 && v != null) && <p key={label}>{label} : {signe}{fmtF(v)}</p>;
+
+  return (
+    <div className="card p-5 space-y-3">
+      <h2 className="text-sm font-semibold text-slate-600 uppercase tracking-wide">{cfg.titre}</h2>
+
+      <div className="flex flex-wrap gap-2">
+        <select value={sousType} onChange={e => setSousType(e.target.value)} className={`${sel} flex-1 min-w-[12rem]`}>
+          {cfg.options.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
+        </select>
+        {kind === 'ca' && sousType === 'ventes' && stockTypes.length > 0 && (
+          <select value={stock} onChange={e => setStock(e.target.value)} className={sel}>
+            <option value="">Tous les stocks</option>
+            {stockTypes.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={mode} onChange={e => setMode(e.target.value)} className={sel}>
+          <option value="periode" disabled={periodes.length === 0}>Période créée</option>
+          <option value="dates">Période sélectionnée (début – fin)</option>
+          <option value="mois">Mois</option>
+          <option value="annee">Année</option>
+        </select>
+        {mode === 'periode' && (
+          <select value={periodeId} onChange={e => setPeriodeId(e.target.value)} className={sel}>
+            {periodes.map(p => <option key={p.id} value={p.id}>{formatSafeDate(p.date_debut, 'dd/MM/yyyy')} → {p.date_fin ? formatSafeDate(p.date_fin, 'dd/MM/yyyy') : 'en cours'}</option>)}
+          </select>
+        )}
+        {mode === 'dates' && (<>
+          <input type="date" value={debut} max={fin} onChange={e => setDebut(e.target.value)} className={sel} aria-label="Début" />
+          <span className="text-xs text-slate-400">→</span>
+          <input type="date" value={fin} min={debut} onChange={e => setFin(e.target.value)} className={sel} aria-label="Fin" />
+        </>)}
+        {mode === 'mois' && <MoisSelect value={mois} onChange={setMois} />}
+        {mode === 'annee' && <AnneeSelect value={annee} onChange={setAnnee} />}
+      </div>
+
+      <div className={`${fond} border rounded-xl p-4`}>
+        <p className="text-xs font-semibold text-slate-500 mb-1">
+          {cfg.options.find(o => o.val === sousType)?.label}
+          {d1 && d2 && <span className="font-normal text-slate-400"> · {formatSafeDate(d1, 'dd/MM/yyyy')} → {formatSafeDate(d2, 'dd/MM/yyyy')}</span>}
+        </p>
+        {erreur ? <p className="text-sm text-red-600">{erreur}</p>
+          : <p className={`text-2xl font-bold ${couleur}`}>{chargement ? '…' : fmtF(valeur)}</p>}
+        {!chargement && data && (
+          <div className="text-xs text-slate-500 mt-1 space-y-0.5">
+            {kind === 'ca' && sousType === 'ventes' && <p>Théorique : {fmtF(data.theorique_ventes)}</p>}
+            {kind === 'ca' && sousType === 'ventes' && stock && <p>Dont « {stock} » : {fmtF(data.revenu_stock)}</p>}
+            {kind === 'ca' && sousType === 'total' && (<>
+              {ligne('Revenu des ventes', data.revenu_ventes)}
+              {ligne("Transferts d'ajout entre employés", data.ajouts_entre_employes)}
+              {ligne("Transferts d'ajout entre employés et patron", data.ajouts_employes_patron)}
+            </>)}
+            {kind === 'retire' && (sousType === 'patron' || sousType === 'total') && (<>
+              {ligne('Retraits approuvés par le patron', data.retraits_patron, '−')}
+              {ligne('Versé au patron', data.versements_patron, '−')}
+            </>)}
+            {kind === 'retire' && sousType === 'total' && ligne('Retraits entre employés', data.retire_entre_employes, '−')}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function datesPourFiltre(filtre, decalage = 0) {
   const now = new Date();
   const debut = new Date(now);
@@ -433,25 +574,6 @@ export default function AdminDashboard() {
     }).catch(console.error);
   }, []);
 
-  // Revenus — rechargé quand mois/année/filtreStock change
-  useEffect(() => {
-    const params = new URLSearchParams({ mois: moisRevenus, annee: anneeRevenus });
-    if (periodeId) params.append('periode_id', periodeId);
-    if (filtreStock) params.append('type_stock', filtreStock);
-    api.get(`/ventes/revenus?${params}`)
-      .then(r => setRevenus(r.data))
-      .catch(console.error);
-  }, [moisRevenus, anneeRevenus, filtreStock, periodeId]);
-
-  // Argent retiré — rechargé quand moisRetire/anneeRetire change
-  useEffect(() => {
-    const params = new URLSearchParams({ mois: moisRetire, annee: anneeRetire, date });
-    if (periodeId) params.append('periode_id', periodeId);
-    api.get(`/ventes/dashboard?${params}`)
-      .then(r => setDataRetire(r.data))
-      .catch(console.error);
-  }, [moisRetire, anneeRetire, date, periodeId]);
-
   // Ventes journalières — rechargé quand moisVentes change
   useEffect(() => {
     const params = new URLSearchParams({ mois: moisVentes });
@@ -760,83 +882,11 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ═══ REVENUS DES VENTES ═══ */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold text-slate-600 uppercase tracking-wide">Revenus des ventes</h2>
-          <select value={filtreStock} onChange={e => setFiltreStock(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600 focus:outline-none">
-            <option value="">Tous les stocks</option>
-            {stockTypes.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-        <div className="space-y-3">
-          {/* Argent de la période / du mois */}
-          <div className="bg-water-50 border border-water-100 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-1 gap-2">
-              <p className="text-xs font-semibold text-water-700">{periodeActive ? '📅 Argent de la période' : '📆 Argent du mois'}</p>
-              {periodeActive ? (
-                <select value={periodeSelectionnee?.id || ''} onChange={e => selectionnerPeriode(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600">
-                  {periodes.map(p => <option key={p.id} value={p.id}>{formatSafeDate(p.date_debut, 'dd/MM/yyyy')} → {p.date_fin ? formatSafeDate(p.date_fin, 'dd/MM/yyyy') : 'en cours'}</option>)}
-                </select>
-              ) : <MoisSelect value={moisRevenus} onChange={setMoisRevenus} />}
-            </div>
-            <p className="text-2xl font-bold text-water-700">{parseInt(revenus?.mois||0).toLocaleString('fr')} F</p>
-            <p className="text-xs text-slate-400 mt-1">Théorique : {parseInt(revenus?.theorique_mois||0).toLocaleString('fr')} F</p>
-          </div>
-          {!periodeActive && (
-            <div className="bg-purple-50 border border-purple-100 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-semibold text-purple-700">🗓️ Argent de l'année</p>
-                <AnneeSelect value={anneeRevenus} onChange={setAnneeRevenus} />
-              </div>
-              <p className="text-2xl font-bold text-purple-700">{parseInt(revenus?.annee||0).toLocaleString('fr')} F</p>
-              <p className="text-xs text-slate-400 mt-1">Théorique : {parseInt(revenus?.theorique_annee||0).toLocaleString('fr')} F</p>
-            </div>
-          )}
-          {/* Argent par stock sélectionné */}
-          {filtreStock && (
-            <div className="bg-ocean-50 border border-ocean-100 rounded-xl p-4">
-              <p className="text-xs font-semibold text-ocean-700 mb-1">📦 Argent — {filtreStock}</p>
-              <p className="text-2xl font-bold text-ocean-700">{parseInt(revenus?.stock||0).toLocaleString('fr')} F</p>
-            </div>
-          )}
-        </div>
-      </div>
+      {/* ═══ CHIFFRE D'AFFAIRES ═══ */}
+      <BlocFinance kind="ca" periodes={periodes} periodeActive={periodeActive} periodeSelectionnee={periodeSelectionnee} stockTypes={stockTypes} />
 
       {/* ═══ ARGENT RETIRÉ ═══ */}
-      <div className="card p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-slate-600 uppercase tracking-wide">Argent retiré</h2>
-
-        {/* Ce mois / cette période — sélectionnable */}
-        <div className="bg-water-50 border border-water-100 rounded-xl p-4">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-xs font-semibold text-water-700">{periodeActive ? '📅 Argent retiré de la période' : '📅 Argent retiré ce mois'}</p>
-            {periodeActive ? <select value={periodeSelectionnee?.id || ''} onChange={e => selectionnerPeriode(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600">{periodes.map(p => <option key={p.id} value={p.id}>{formatSafeDate(p.date_debut, 'dd/MM/yyyy')} → {p.date_fin ? formatSafeDate(p.date_fin, 'dd/MM/yyyy') : 'en cours'}</option>)}</select> : <MoisSelect value={moisRetire} onChange={setMoisRetire} />}
-          </div>
-          <p className="text-2xl font-bold text-water-700">{argentRetireMois.toLocaleString('fr')} FCFA</p>
-          <div className="text-xs text-slate-500 mt-1 space-y-0.5">
-            {parseInt(mmMois.retraits||0)>0 && <p>Retraits : -{parseInt(mmMois.retraits||0).toLocaleString('fr')} F</p>}
-            {parseInt(mmMois.encaissements||0)>0 && <p>Versé patron : -{parseInt(mmMois.encaissements||0).toLocaleString('fr')} F</p>}
-          </div>
-        </div>
-
-        {!periodeActive && (<div>
-        {/* Cette année — sélectionnable */}
-        <div className="bg-ocean-50 border border-ocean-100 rounded-xl p-4">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-xs font-semibold text-ocean-700">💼 Total retiré en</p>
-            <AnneeSelect value={anneeRetire} onChange={setAnneeRetire} />
-          </div>
-          <p className="text-2xl font-bold text-ocean-700">{argentRetireAnnee.toLocaleString('fr')} FCFA</p>
-          <div className="text-xs text-slate-500 mt-1 space-y-0.5">
-            {parseInt(ccAnnee.retraits||0)>0 && <p>Retraits : -{parseInt(ccAnnee.retraits||0).toLocaleString('fr')} F</p>}
-            {parseInt(ccAnnee.encaissements||0)>0 && <p>Versé patron : -{parseInt(ccAnnee.encaissements||0).toLocaleString('fr')} F</p>}
-          </div>
-        </div>
-        </div>
-        )}
-      </div>
+      <BlocFinance kind="retire" periodes={periodes} periodeActive={periodeActive} periodeSelectionnee={periodeSelectionnee} />
 
       {/* ═══ RESTES CUMULÉS ═══ */}
       <div className="card p-5">
