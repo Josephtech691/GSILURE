@@ -621,7 +621,7 @@ export default function AdminDashboard() {
     const caisseNette =
       caisseBrute - parseFloat(emp.total_verse_patron||0);
     return total + caisseNette;
-  }, 0);
+  }, 0) + Number(data?.casse_autres?.solde || 0);
 
   // Calcul argent retiré depuis dataRetire
   const retireMois  = dataRetire || data;
@@ -879,6 +879,25 @@ export default function AdminDashboard() {
               </div>
             );
           })}
+          {data?.casse_autres && (Math.abs(Number(data.casse_autres.solde)) >= 1 || Number(data.casse_autres.retraits) > 0 || Number(data.casse_autres.ajouts) > 0 || Number(data.casse_autres.ventes) > 0 || Number(data.casse_autres.versements) > 0) && (
+            <div className="flex items-center px-5 py-3 gap-4 bg-slate-50/60">
+              <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-sm">🧾</div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-slate-700">Autres comptes</p>
+                <p className="text-xs text-slate-400">
+                  Opérations du patron, comptes rattachés ou désactivés
+                  {Number(data.casse_autres.ventes) > 0 && <span className="ml-2">· Ventes : +{parseInt(data.casse_autres.ventes).toLocaleString('fr')} F</span>}
+                  {Number(data.casse_autres.ajouts) > 0 && <span className="ml-2 text-green-600">· Ajouts : +{parseInt(data.casse_autres.ajouts).toLocaleString('fr')} F</span>}
+                  {Number(data.casse_autres.retraits) > 0 && <span className="ml-2 text-red-500">· Retraits : −{parseInt(data.casse_autres.retraits).toLocaleString('fr')} F</span>}
+                  {Number(data.casse_autres.versements) > 0 && <span className="ml-2 text-purple-500">· Versé : −{parseInt(data.casse_autres.versements).toLocaleString('fr')} F</span>}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className={`text-sm font-bold ${Number(data.casse_autres.solde) < 0 ? 'text-red-600' : 'text-water-700'}`}>{parseInt(data.casse_autres.solde).toLocaleString('fr')} FCFA</p>
+                <p className="text-xs text-slate-400">en caisse</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
