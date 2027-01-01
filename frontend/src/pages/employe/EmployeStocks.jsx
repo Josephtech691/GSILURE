@@ -142,6 +142,7 @@ export default function EmployeStocks() {
           { label: 'Kg vendus total', value: `${fmt(totaux.total_kg_vendu)} kg`, cls: 'text-water-700 bg-water-50' },
           { label: 'Kg perdus total', value: `${fmt(totaux.total_kg_perdu)} kg`, cls: 'text-red-700 bg-red-50' },
           { label: 'Kg retirés total', value: `${fmt(totaux.total_kg_retire)} kg`, cls: 'text-amber-700 bg-amber-50' },
+          { label: 'Kg déduits (pourcentage)', value: `${(depots.reduce((a, d) => a + (Number(d.reduction_pct) > 0 ? Number(d.quantite_brute_kg || 0) - Number(d.quantite_kg || 0) : 0), 0)).toFixed(1)} kg`, cls: 'text-orange-700 bg-orange-50' },
           { label: 'Kg en stock', value: `${fmt(totaux.reste_kg)} kg`, cls: Number(totaux.reste_kg || 0) < 20 ? 'text-red-700 bg-red-50' : 'text-green-700 bg-green-50' },
           { label: 'Valeur totale achat', value: `${Math.round(totaux.valeur_totale_achat || 0).toLocaleString('fr')} F`, cls: 'text-slate-700 bg-slate-50' },
         ].map((s) => (
